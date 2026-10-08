@@ -76,6 +76,11 @@ async function generateJson(prompt, maxTokens = 1500) {
     throw new AiProviderError(message, 502, providerRequestId);
   }
   const text = Array.isArray(data.content) ? data.content.map((item) => item.text || '').join('') : '';
+  // A response cut off at max_tokens is incomplete JSON; parsing it would only recover a nested fragment (e.g. one post instead of {"posts": [...]}).
+  if (data.stop_reason === 'max_tokens') {
+    logger.error('ai.generate.truncated', { model: config.anthropicModel, maxTokens, outputTokens: data.usage?.output_tokens, durationMs: Date.now() - startedAt });
+    throw new AiProviderError('AI response was cut off before it finished.', 502);
+  }
   try {
     const result = extractJsonValue(text);
     logger.info('ai.generate.success', { model: config.anthropicModel, responseLength: text.length, durationMs: Date.now() - startedAt });

@@ -5,6 +5,7 @@ const authRoutes = require('./routes/auth');
 const calendarRoutes = require('./routes/calendars');
 const generateRoutes = require('./routes/generate');
 const invitationRoutes = require('./routes/invitations');
+const profileRoutes = require('./routes/profile');
 const adminInvitationRoutes = require('./routes/adminInvitations');
 const { getDb, closeDb, isDatabaseConnectionError } = require('./db');
 const logger = require('./logger');
@@ -39,6 +40,7 @@ app.get('/health', async (req, res) => {
 });
 app.use('/api/auth', authRoutes);
 app.use('/api/invitations', invitationRoutes);
+app.use('/api/profile', profileRoutes);
 app.use('/api/admin/invitations', adminInvitationRoutes);
 app.use('/api/calendars', calendarRoutes);
 app.use('/api/calendar', calendarRoutes);

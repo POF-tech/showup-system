@@ -7,15 +7,36 @@ const logger = require('../logger');
 const { hasActiveGrowthAccess } = require('../services/entitlements');
 
 const router = express.Router();
-const MAX_CALENDAR_PARTS = 8;
+const MAX_CALENDAR_PARTS = 12;
+const CALENDAR_CONCURRENCY = 6;
 
-// A calendar is generated as several smaller prompts in parallel so a full month fits within token and time limits.
-async function generateCalendarParts(prompts, maxTokens, generate = generateJson) {
-  const results = await Promise.allSettled(prompts.map((item) => generate(item, maxTokens)));
+// A calendar is generated as several smaller prompts so a full month fits within token and time limits.
+// Each part must return a posts array; a failed part is retried once so a transient error does not leave days empty.
+async function generateCalendarParts(prompts, maxTokens, generate = generateJson, requestId) {
+  const runPart = async (prompt, index) => {
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        const value = await generate(prompt, maxTokens);
+        if (!Array.isArray(value?.posts)) throw new Error('AI response did not include a posts array');
+        return value.posts;
+      } catch (error) {
+        logger.warn('generate.calendar_part.failure', { requestId, part: index, attempt, errorName: error.name, errorMessage: error.message, statusCode: error.statusCode });
+        if (attempt >= 2) throw error;
+      }
+    }
+  };
+  const results = new Array(prompts.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < prompts.length) {
+      const index = next; next += 1;
+      results[index] = await runPart(prompts[index], index).then((posts) => ({ status: 'fulfilled', posts }), (reason) => ({ status: 'rejected', reason }));
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(CALENDAR_CONCURRENCY, prompts.length) }, worker));
   const fulfilled = results.filter((result) => result.status === 'fulfilled');
   if (!fulfilled.length) throw results[0].reason;
-  const posts = fulfilled.flatMap((result) => (Array.isArray(result.value?.posts) ? result.value.posts : []));
-  return { posts, failedParts: results.length - fulfilled.length };
+  return { posts: fulfilled.flatMap((result) => result.posts), failedParts: results.length - fulfilled.length };
 }
 router.post('/', requireAuth, async (req, res, next) => {
   let parsedBody = req.body;
@@ -56,7 +77,7 @@ router.post('/', requireAuth, async (req, res, next) => {
     if (!isCalendarGeneration && !unlimited && user.plan === 'free' && user.usageCount >= 25) return res.status(403).json({ success: false, error: 'Usage limit reached' });
     phase = 'ai.generate';
     const maxTokens = Math.min(Number(body.max_tokens) || 1500, 8000);
-    const result = partPrompts.length ? await generateCalendarParts(partPrompts, maxTokens) : await generateJson(prompt, maxTokens);
+    const result = partPrompts.length ? await generateCalendarParts(partPrompts, maxTokens, generateJson, req.requestId) : await generateJson(prompt, maxTokens);
     phase = 'database.usage_update';
     await db.collection('users').updateOne({ _id: user._id }, { $inc: { usageCount: 1, ...(isCalendarGeneration ? { calendarCount: 1 } : {}) } });
     return res.json(result);

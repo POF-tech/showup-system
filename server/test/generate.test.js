@@ -20,3 +20,19 @@ test('throws when every part fails', async () => {
   const fake = async () => { throw new Error('provider down'); };
   await assert.rejects(generateCalendarParts(['a', 'b'], 100, fake), /provider down/);
 });
+
+test('retries a failed part once before giving up on it', async () => {
+  let calls = 0;
+  const fake = async () => { calls += 1; if (calls === 1) throw new Error('rate limited'); return { posts: [{ day: 1 }] }; };
+  const result = await generateCalendarParts(['only'], 100, fake);
+  assert.equal(calls, 2);
+  assert.equal(result.posts.length, 1);
+  assert.equal(result.failedParts, 0);
+});
+
+test('treats a response without a posts array as a failed part', async () => {
+  const fake = async (prompt) => (prompt === 'fragment' ? { day: 1, topic: 'single post object' } : { posts: [{ day: 2 }] });
+  const result = await generateCalendarParts(['fragment', 'ok'], 100, fake);
+  assert.deepEqual(result.posts.map((post) => post.day), [2]);
+  assert.equal(result.failedParts, 1);
+});

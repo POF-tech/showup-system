@@ -15,3 +15,17 @@ test('preserves braces and brackets inside JSON strings', () => {
 test('rejects responses without a complete JSON value', () => {
   assert.throws(() => extractJsonValue('The provider did not return structured data.'), /No complete JSON/);
 });
+test('rejects a response that was cut off at max_tokens instead of returning a fragment', async () => {
+  const config = require('../src/config');
+  const { generateJson } = require('../src/services/ai');
+  const originalFetch = global.fetch;
+  const originalKey = config.anthropicApiKey;
+  config.anthropicApiKey = 'test-key';
+  global.fetch = async () => ({ ok: true, headers: { get: () => null }, json: async () => ({ stop_reason: 'max_tokens', usage: { output_tokens: 4000 }, content: [{ type: 'text', text: '{"posts":[{"day":1,"topic":"complete"},{"day":2,"topic":"cut of' }] }) });
+  try {
+    await assert.rejects(generateJson('prompt', 4000), /cut off/);
+  } finally {
+    global.fetch = originalFetch;
+    config.anthropicApiKey = originalKey;
+  }
+});

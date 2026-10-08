@@ -30,6 +30,8 @@ export const api = {
     if (!hasPrompt) throw new Error('Generation prompt is empty. Please complete the form and try again.');
     return request('/generate', { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(payload) });
   },
+  profile: (token) => request('/profile', { headers: { Authorization: `Bearer ${token}` } }),
+  saveProfile: (token, payload) => request('/profile', { method: 'PUT', headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(payload) }),
   saveCalendar: (token, payload) => request('/calendar/save', { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(payload) }),
   calendars: (token) => request('/calendars', { headers: { Authorization: `Bearer ${token}` } }),
   calendar: (token, id) => request(`/calendar/${id}`, { headers: { Authorization: `Bearer ${token}` } }),
@@ -40,5 +42,6 @@ export const api = {
   adminResend: (token, id) => request(`/admin/invitations/${id}/resend`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } }),
   adminRevoke: (token, id) => request(`/admin/invitations/members/${id}/revoke`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } }),
   adminRestore: (token, id) => request(`/admin/invitations/members/${id}/restore`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } }),
+  adminUpdateInvitationEmail: (token, id, email) => request(`/admin/invitations/${id}`, { method: 'PATCH', headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify({ email }) }),
   adminInvitationStatus: (token, id, status) => request(`/admin/invitations/${id}/status`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify({ status }) }),
 };

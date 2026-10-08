@@ -3,7 +3,7 @@ const { getDb } = require('../db');
 const { requireAuth, requireAdmin } = require('../auth');
 const { grantGrowthAccess, hasActiveGrowthAccess } = require('../services/entitlements');
 const { ObjectId } = require('mongodb');
-const { createInvitation, publicInvitation, INVITATION_STATUSES } = require('../services/invitations');
+const { createInvitation, changeInvitationEmail, publicInvitation, INVITATION_STATUSES } = require('../services/invitations');
 
 const router = express.Router();
 router.use(requireAuth, requireAdmin);
@@ -35,6 +35,17 @@ router.post('/:id/resend', async (req, res, next) => {
     const result = await createInvitation(current.email, current.name || '');
     return res.json({ success: true, invitation: publicInvitation(result.invitation), invitationUrl: result.invitationUrl, emailSent: result.emailSent, emailError: result.emailError });
   } catch (error) { next(error); }
+});
+
+router.patch('/:id', async (req, res, next) => {
+  try {
+    if (!ObjectId.isValid(req.params.id)) return res.status(404).json({ success: false, error: 'Invitation not found' });
+    const result = await changeInvitationEmail(new ObjectId(req.params.id), req.body?.email, { hasActiveGrowthAccess });
+    return res.json({ success: true, invitation: publicInvitation(result.invitation), invitationUrl: result.invitationUrl, emailSent: result.emailSent, emailError: result.emailError });
+  } catch (error) {
+    if (error.name === 'InvitationEditError') return res.status(error.statusCode).json({ success: false, error: error.message, requestId: req.requestId });
+    next(error);
+  }
 });
 
 router.post('/:id/revoke', async (req, res, next) => {

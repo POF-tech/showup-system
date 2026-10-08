@@ -5,6 +5,7 @@ import logo from '../Assets/Images/showupp-logo.png';
 
 const emptySummary = { total: 0, active: 0, pending: 0, expired: 0, revoked: 0 };
 const invitationStatuses = ['PENDING', 'REDEEMED', 'REVOKED', 'EXPIRED'];
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function MemberActions({ member, onAction }) {
   return <div className="member-crud-actions">
@@ -20,6 +21,7 @@ function MemberActions({ member, onAction }) {
     {member.invitation && <select aria-label={`Invitation status for ${member.email}`} value={member.invitation.status} onChange={(event) => onAction('invitation-status', member.invitation.id, event.target.value)}>
       {invitationStatuses.map((status) => <option key={status}>{status}</option>)}
     </select>}
+    {member.invitation?.status === 'PENDING' && <button onClick={() => onAction('invitation-email', member.invitation.id, member.invitation.email)}>Edit invitation email</button>}
   </div>;
 }
 
@@ -59,6 +61,14 @@ export default function AdminDashboard() {
   const action = async (kind, id, value) => {
     if (kind === 'revoke' && !window.confirm('Revoke Growth Academy access? The account and saved calendars will remain intact.')) return;
     if (kind === 'account' && value === 'DEACTIVATED' && !window.confirm('Deactivate this account? The user will be unable to log in or generate calendars.')) return;
+    let newEmail = '';
+    if (kind === 'invitation-email') {
+      const entered = window.prompt(`Correct the invited email address. A new invitation link will be sent to the new address and the old link will stop working.\n\nCurrent: ${value}`, value);
+      if (entered === null) return;
+      newEmail = entered.trim().toLowerCase();
+      if (!emailPattern.test(newEmail)) { setMessage(''); setError('Enter a valid email address.'); return; }
+      if (newEmail === String(value).toLowerCase()) { setMessage(''); setError('The new email address is the same as the current one.'); return; }
+    }
     setBusy(true); setError(''); setMessage('');
     try {
       if (kind === 'revoke') await api.adminRevoke(token, id);
@@ -66,6 +76,12 @@ export default function AdminDashboard() {
       if (kind === 'plan' || kind === 'account') await api.adminUpdateMember(token, id, kind === 'plan' ? { plan: value } : { accountStatus: value });
       if (kind === 'invitation-status') await api.adminInvitationStatus(token, id, value);
       if (kind === 'resend') await api.adminResend(token, id);
+      if (kind === 'invitation-email') {
+        const result = await api.adminUpdateInvitationEmail(token, id, newEmail);
+        setMessage(result.emailSent ? `Invitation email updated to ${newEmail} and a new invitation was sent.` : `Invitation email updated to ${newEmail}, but the invitation email could not be sent: ${result.emailError || 'email provider is not configured.'}`);
+        load();
+        return;
+      }
       setMessage(kind === 'revoke' ? 'Access revoked.' : kind === 'restore' ? 'Access restored.' : kind === 'plan' ? 'Plan updated.' : kind === 'account' ? 'Account status updated.' : kind === 'resend' ? 'Invitation resent.' : 'Invitation status updated.');
       load();
     } catch (err) { setError(err.message); } finally { setBusy(false); }

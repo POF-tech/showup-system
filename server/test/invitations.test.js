@@ -18,3 +18,8 @@ test('public invitation serialization supports new and persisted records', () =>
   assert.equal(publicInvitation({ ...fields, id: 'new-id' }).id, 'new-id');
   assert.equal(publicInvitation({ ...fields, _id: { toString: () => 'stored-id' } }).id, 'stored-id');
 });
+test('invitation email pattern accepts real addresses and rejects malformed ones', () => {
+  const { EMAIL_PATTERN } = require('../src/services/invitations');
+  assert.ok(EMAIL_PATTERN.test('member@example.com'));
+  for (const bad of ['', 'member', 'member@', '@example.com', 'mem ber@example.com', 'member@example']) assert.equal(EMAIL_PATTERN.test(bad), false, bad);
+});
