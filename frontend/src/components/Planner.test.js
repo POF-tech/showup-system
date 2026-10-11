@@ -3,7 +3,7 @@ import Planner from './Planner';
 import { api } from '../api';
 
 jest.mock('../context/AuthContext', () => ({ useAuth: () => ({ token: 'test-token' }) }));
-jest.mock('../api', () => ({ api: { profile: jest.fn(), saveProfile: jest.fn(), calendars: jest.fn(), generate: jest.fn(), saveCalendar: jest.fn() } }));
+jest.mock('../api', () => ({ api: { profile: jest.fn(), saveProfile: jest.fn(), calendars: jest.fn(), calendarAllowance: jest.fn(), generate: jest.fn(), saveCalendar: jest.fn() } }));
 
 const savedProfile = { niche: 'Fitness coaching', audience: 'Busy mums', product: 'Online programme', offer: 'Home workouts', pains: 'No time', platforms: ['Instagram', 'TikTok'], frequency: '4' };
 const savedCalendar = { id: 'c1', name: 'November 2026 content calendar', month: '2026-11', created_at: '2026-10-01T00:00:00Z', data: [{ day: 2, date: '2026-11-02', platform: 'Instagram', type: 'Reel', topic: 'Full post', hook: 'Hook', caption: 'Caption', cta: 'Follow', outline: ['a'], hashtags: ['#a'] }] };
@@ -11,6 +11,7 @@ const savedCalendar = { id: 'c1', name: 'November 2026 content calendar', month:
 beforeEach(() => {
   jest.clearAllMocks();
   api.calendars.mockResolvedValue({ calendars: [savedCalendar] });
+  api.calendarAllowance.mockResolvedValue({ success: true, allowance: { unlimited: false, limit: 1, used: 0, canCreate: true }, growthAcademyUrl: null });
   api.saveProfile.mockImplementation(async (token, profile) => ({ success: true, profile }));
 });
 
@@ -21,11 +22,11 @@ test('prefills the onboarding form from the saved profile and only saves when so
   expect(screen.getByDisplayValue('Busy mums')).toBeInTheDocument();
   expect(screen.getByText(/filled this in from your saved details/i)).toBeInTheDocument();
   fireEvent.click(screen.getByText('Next: choose your platforms'));
-  expect(screen.getByText('TikTok')).toHaveClass('selected');
+  expect(await screen.findByText('TikTok')).toHaveClass('selected');
   expect(screen.getByDisplayValue('4 times a week')).toBeInTheDocument();
   expect(api.saveProfile).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText('Back'));
-  fireEvent.change(screen.getByDisplayValue('Fitness coaching'), { target: { value: 'Postnatal fitness' } });
+  fireEvent.change(await screen.findByDisplayValue('Fitness coaching'), { target: { value: 'Postnatal fitness' } });
   fireEvent.click(screen.getByText('Next: choose your platforms'));
   await waitFor(() => expect(api.saveProfile).toHaveBeenCalledWith('test-token', { ...savedProfile, niche: 'Postnatal fitness' }));
   expect(await screen.findByText(/saved for next time/i)).toBeInTheDocument();
@@ -54,7 +55,7 @@ test('a failed profile load or save never blocks the user', async () => {
   fireEvent.change(inputs[2], { target: { value: 'Classes' } });
   fireEvent.click(screen.getByText('Next: choose your platforms'));
   expect(await screen.findByText(/couldn't be saved \(Server error\)/i)).toBeInTheDocument();
-  expect(screen.getByText('Find audience questions')).toBeEnabled();
+  expect(await screen.findByText('Find audience questions')).toBeEnabled();
 });
 
 describe('calendar scroll hint', () => {

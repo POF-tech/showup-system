@@ -58,3 +58,5 @@ body { color:var(--ink); background:radial-gradient(circle at 85% 0%, #eadcf0 0,
 .button-note.left { text-align:left; margin:0 0 10px; }
 .profile-note { color:var(--purple); background:#f6f1fa; border-left:3px solid var(--purple); padding:10px 12px; font-size:12px; line-height:1.6; margin:0 0 4px; }.profile-note.warning { color:#6b4a00; background:#fdf3dc; border-color:#EF9F27; }
 .scroll-hint { color:var(--muted); font-size:11px; margin:0 0 8px; }.scroll-hint::before { content:'\2194'; color:var(--pink); margin-right:6px; }
+.dialog { width:min(480px, 100%) !important; padding:24px; }.dialog-text { font-size:13px !important; color:var(--ink) !important; line-height:1.6; margin:0 0 12px !important; }.dialog-actions { display:flex; gap:10px; flex-wrap:wrap; margin-top:14px; }.dialog-link { display:inline-block; text-decoration:none; margin-top:6px; }.dialog .profile-note { margin:0 0 4px; }
+.auth-note { color:var(--purple); background:#f6f1fa; border-left:3px solid var(--purple); padding:12px; font-size:13px; line-height:1.6; margin:12px 0; }.auth-links { display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-top:10px; }

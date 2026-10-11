@@ -1,5 +1,7 @@
 const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:4000/api';
 
+export const SESSION_ENDED_EVENT = 'showup:session-ended';
+
 async function request(path, options = {}) {
   const url = `${API_URL}${path}`;
   const requestHeaders = { 'Content-Type': 'application/json', ...(options.headers || {}) };
@@ -12,7 +14,14 @@ async function request(path, options = {}) {
   if (!response.ok) {
     const requestId = response.headers.get('x-request-id');
     const suffix = requestId ? ` (Request ID: ${requestId})` : '';
-    throw new Error(`${body.error || 'Something went wrong'}${suffix}`);
+    const error = new Error(`${body.error || 'Something went wrong'}${suffix}`);
+    // Machine-readable details (e.g. code: 'CALENDAR_LIMIT_REACHED') so callers can react without parsing the message.
+    error.code = body.code;
+    error.status = response.status;
+    error.data = body;
+    // A signed-in request rejected as unauthorised means the session is over (expired, or ended by a password reset).
+    if (response.status === 401 && requestHeaders.Authorization) window.dispatchEvent(new Event(SESSION_ENDED_EVENT));
+    throw error;
   }
   return body;
 }
@@ -22,6 +31,9 @@ export const api = {
   warmUp: () => fetch(`${API_URL.replace(/\/api\/?$/, '')}/health`).catch(() => {}),
   signup: (payload) => request('/auth/signup', { method: 'POST', body: JSON.stringify(payload) }),
   login: (payload) => request('/auth/login', { method: 'POST', body: JSON.stringify(payload) }),
+  forgotPassword: (email) => request('/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) }),
+  validatePasswordReset: (token) => request(`/auth/reset-password/validate?token=${encodeURIComponent(token)}`),
+  resetPassword: (payload) => request('/auth/reset-password', { method: 'POST', body: JSON.stringify(payload) }),
   validateInvitation: (token) => request(`/invitations/validate?token=${encodeURIComponent(token)}`),
   registerInvitation: (payload) => request('/auth/invitation-register', { method: 'POST', body: JSON.stringify(payload) }),
   me: (token) => request('/auth/me', { headers: { Authorization: `Bearer ${token}` } }),
@@ -33,6 +45,7 @@ export const api = {
   profile: (token) => request('/profile', { headers: { Authorization: `Bearer ${token}` } }),
   saveProfile: (token, payload) => request('/profile', { method: 'PUT', headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(payload) }),
   saveCalendar: (token, payload) => request('/calendar/save', { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(payload) }),
+  calendarAllowance: (token) => request('/calendars/allowance', { headers: { Authorization: `Bearer ${token}` } }),
   calendars: (token) => request('/calendars', { headers: { Authorization: `Bearer ${token}` } }),
   calendar: (token, id) => request(`/calendar/${id}`, { headers: { Authorization: `Bearer ${token}` } }),
   adminMembers: (token, params = {}) => request(`/admin/invitations/members?${new URLSearchParams(params)}`, { headers: { Authorization: `Bearer ${token}` } }),

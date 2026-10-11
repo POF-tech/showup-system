@@ -4,7 +4,8 @@ const { getDb } = require('../db');
 const { requireAuth } = require('../auth');
 const { generateJson } = require('../services/ai');
 const logger = require('../logger');
-const { hasActiveGrowthAccess } = require('../services/entitlements');
+const { CALENDAR_LIMIT_CODE, getCalendarAllowance, reserveFreeCalendar, releaseFreeCalendar } = require('../services/entitlements');
+const config = require('../config');
 
 const router = express.Router();
 const MAX_CALENDAR_PARTS = 12;
@@ -69,17 +70,28 @@ router.post('/', requireAuth, async (req, res, next) => {
     if (!user) return res.status(401).json({ success: false, error: 'User not found' });
     if (user.accountStatus === 'DEACTIVATED') return res.status(403).json({ success: false, error: 'This account is deactivated.' });
     const isCalendarGeneration = body.stage === 'calendar';
-    const unlimited = user.plan === 'premium' || await hasActiveGrowthAccess(user._id);
-    if (isCalendarGeneration && !unlimited) {
-      const calendarCount = user.calendarCount || await db.collection('calendars').countDocuments({ userId: user._id });
-      if (calendarCount >= 1) return res.status(403).json({ success: false, error: 'Your free calendar has already been used.' });
-    }
+    const allowance = await getCalendarAllowance(user);
+    const unlimited = allowance.unlimited;
+    const limitReached = () => res.status(403).json({ success: false, error: 'Your free calendar has already been used.', code: CALENDAR_LIMIT_CODE, growthAcademyUrl: config.growthAcademyUrl || null, requestId: req.requestId });
+    if (isCalendarGeneration && !allowance.canCreate) return limitReached();
     if (!isCalendarGeneration && !unlimited && user.plan === 'free' && user.usageCount >= 25) return res.status(403).json({ success: false, error: 'Usage limit reached' });
-    phase = 'ai.generate';
-    const maxTokens = Math.min(Number(body.max_tokens) || 1500, 8000);
-    const result = partPrompts.length ? await generateCalendarParts(partPrompts, maxTokens, generateJson, req.requestId) : await generateJson(prompt, maxTokens);
+    // Free users take their calendar slot before the (slow) generation starts, so simultaneous requests cannot both get through.
+    const reserved = isCalendarGeneration && !unlimited;
+    if (reserved) {
+      phase = 'database.calendar_reserve';
+      if (!await reserveFreeCalendar(user._id)) return limitReached();
+    }
+    let result;
+    try {
+      phase = 'ai.generate';
+      const maxTokens = Math.min(Number(body.max_tokens) || 1500, 8000);
+      result = partPrompts.length ? await generateCalendarParts(partPrompts, maxTokens, generateJson, req.requestId) : await generateJson(prompt, maxTokens);
+    } catch (error) {
+      if (reserved) await releaseFreeCalendar(user._id).catch((releaseError) => logger.error('generate.calendar_release.failure', { requestId: req.requestId, errorMessage: releaseError.message }));
+      throw error;
+    }
     phase = 'database.usage_update';
-    await db.collection('users').updateOne({ _id: user._id }, { $inc: { usageCount: 1, ...(isCalendarGeneration ? { calendarCount: 1 } : {}) } });
+    await db.collection('users').updateOne({ _id: user._id }, { $inc: { usageCount: 1, ...(isCalendarGeneration && !reserved ? { calendarCount: 1 } : {}) } });
     return res.json(result);
   } catch (error) {
     logger.error('generate.request.failure', { requestId: req.requestId, phase, errorName: error.name, errorMessage: error.message, statusCode: error.statusCode || 500 });

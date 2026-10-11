@@ -3,6 +3,7 @@ const { ObjectId } = require('mongodb');
 const { getDb } = require('../db');
 const { hashPassword, verifyPassword, createToken, requireAuth } = require('../auth');
 const { subscribeUser } = require('../services/convertKit');
+const { sendWelcomeEmailOnce, needsWelcomeRetry } = require('../services/email');
 const { findValidInvitation, redeemInvitation } = require('../services/invitations');
 const { grantGrowthAccess } = require('../services/entitlements');
 const config = require('../config');
@@ -19,6 +20,8 @@ router.post('/signup', async (req, res, next) => {
     const result = await db.collection('users').insertOne(user);
     user._id = result.insertedId;
     subscribeUser(user.email, name).catch(() => {});
+    // Sent only after the account exists, in the background: a delivery problem never fails or delays the registration.
+    sendWelcomeEmailOnce(user);
     // Return a session directly so the client does not need a second login round-trip (and a second bcrypt compare).
     return res.status(201).json({ success: true, message: 'User created', token: createToken(user), ...publicUser(user) });
   } catch (error) {
@@ -40,6 +43,8 @@ router.post('/login', async (req, res, next) => {
       user.role = 'ADMIN';
       await db.collection('users').updateOne({ _id: user._id }, { $set: { role: 'ADMIN', updatedAt: new Date() } });
     }
+    // If the welcome email could not be delivered at signup, try again now that the user is back.
+    if (needsWelcomeRetry(user)) sendWelcomeEmailOnce(user, { retryOnly: true });
     return res.json({ success: true, token: createToken(user), ...publicUser(user) });
   } catch (error) { next(error); }
 });
@@ -64,6 +69,7 @@ router.post('/invitation-register', async (req, res, next) => {
       const result = await db.collection('users').insertOne({ name, email, password: await hashPassword(password), plan: 'free', usageCount: 0, calendarCount: 0, createdAt: new Date() });
       user = { _id: result.insertedId, email, name, plan: 'free', usageCount: 0, calendarCount: 0 };
       subscribeUser(email, name).catch(() => {});
+      sendWelcomeEmailOnce(user);
     }
     await grantGrowthAccess(user._id, 'invitation');
     const redeemed = await redeemInvitation(token, user._id);

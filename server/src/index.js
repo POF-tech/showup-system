@@ -2,6 +2,7 @@ const express = require('express');
 const cors = require('cors');
 const config = require('./config');
 const authRoutes = require('./routes/auth');
+const passwordResetRoutes = require('./routes/passwordReset');
 const calendarRoutes = require('./routes/calendars');
 const generateRoutes = require('./routes/generate');
 const invitationRoutes = require('./routes/invitations');
@@ -11,6 +12,7 @@ const { getDb, closeDb, isDatabaseConnectionError } = require('./db');
 const logger = require('./logger');
 
 const app = express();
+if (config.trustProxy !== undefined) app.set('trust proxy', config.trustProxy);
 app.use(cors({ origin: config.frontendOrigin }));
 app.use((req, res, next) => {
   const requestId = logger.requestId();
@@ -39,6 +41,7 @@ app.get('/health', async (req, res) => {
   }
 });
 app.use('/api/auth', authRoutes);
+app.use('/api/auth', passwordResetRoutes);
 app.use('/api/invitations', invitationRoutes);
 app.use('/api/profile', profileRoutes);
 app.use('/api/admin/invitations', adminInvitationRoutes);
