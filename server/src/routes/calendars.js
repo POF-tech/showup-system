@@ -3,7 +3,7 @@ const { ObjectId } = require('mongodb');
 const { getDb } = require('../db');
 const { requireAuth } = require('../auth');
 const { FREE_CALENDAR_LIMIT, getCalendarAllowance } = require('../services/entitlements');
-const config = require('../config');
+const { getGrowthAcademyUrl } = require('../services/settings');
 
 const MAX_SAVED_CALENDARS = 200;
 const MAX_POSTS_PER_CALENDAR = 200;
@@ -33,9 +33,9 @@ router.post('/save', async (req, res, next) => {
     // Saving follows the same allowance as generating: free accounts keep one calendar, entitled accounts are only bounded by a safety cap.
     const { unlimited } = await getCalendarAllowance(user);
     const cap = unlimited ? MAX_SAVED_CALENDARS : FREE_CALENDAR_LIMIT;
-    const limitReached = () => res.status(403).json(unlimited
+    const limitReached = async () => res.status(403).json(unlimited
       ? { success: false, error: `You have reached the maximum of ${MAX_SAVED_CALENDARS} saved calendars.`, code: 'SAVED_CALENDAR_MAX_REACHED', requestId: req.requestId }
-      : { success: false, error: 'Your free plan includes one saved calendar, and it has already been saved. Join Growth Academy to save more.', code: 'SAVED_CALENDAR_LIMIT_REACHED', growthAcademyUrl: config.growthAcademyUrl || null, requestId: req.requestId });
+      : { success: false, error: 'Your free plan includes one saved calendar, and it has already been saved. Join Growth Academy to save more.', code: 'SAVED_CALENDAR_LIMIT_REACHED', growthAcademyUrl: await getGrowthAcademyUrl() || null, requestId: req.requestId });
     const calendars = db.collection('calendars');
     if (await calendars.countDocuments({ userId }) >= cap) return limitReached();
     const calendar = { userId, name, data, ...(typeof month === 'string' && /^\d{4}-\d{2}$/.test(month) ? { month } : {}), createdAt: new Date() };
@@ -63,7 +63,7 @@ router.get('/allowance', async (req, res, next) => {
     const user = await (await getDb()).collection('users').findOne({ _id: new ObjectId(req.auth.sub) }, { projection: { plan: 1, calendarCount: 1, accountStatus: 1 } });
     if (!user) return res.status(404).json({ success: false, error: 'User not found' });
     if (user.accountStatus === 'DEACTIVATED') return res.status(403).json({ success: false, error: 'This account is deactivated. Contact support.' });
-    return res.json({ success: true, allowance: await getCalendarAllowance(user), growthAcademyUrl: config.growthAcademyUrl || null });
+    return res.json({ success: true, allowance: await getCalendarAllowance(user), growthAcademyUrl: await getGrowthAcademyUrl() || null });
   } catch (error) { next(error); }
 });
 

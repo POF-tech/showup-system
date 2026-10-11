@@ -6,6 +6,7 @@ import logo from '../Assets/Images/showupp-logo.png';
 const emptySummary = { total: 0, active: 0, pending: 0, expired: 0, revoked: 0 };
 const invitationStatuses = ['PENDING', 'REDEEMED', 'REVOKED', 'EXPIRED'];
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const isHttpUrl = (value) => { try { const url = new URL(value); return ['http:', 'https:'].includes(url.protocol) && Boolean(url.hostname); } catch { return false; } };
 
 function MemberActions({ member, onAction }) {
   return <div className="member-crud-actions">
@@ -38,6 +39,8 @@ export default function AdminDashboard() {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [growthUrl, setGrowthUrl] = useState('');
+  const [savingUrl, setSavingUrl] = useState(false);
 
   const load = useCallback(async () => {
     setBusy(true); setError('');
@@ -48,6 +51,20 @@ export default function AdminDashboard() {
   }, [token, search, filter, page]);
 
   useEffect(() => { load(); }, [load]);
+
+  useEffect(() => { api.adminSettings(token).then((result) => setGrowthUrl(result.settings?.growthAcademyUrl || '')).catch((err) => setError(err.message)); }, [token]);
+
+  const saveGrowthUrl = async (event) => {
+    event.preventDefault(); setError(''); setMessage('');
+    const value = growthUrl.trim();
+    if (value && !isHttpUrl(value)) { setError('Enter a valid website address starting with http:// or https://'); return; }
+    setSavingUrl(true);
+    try {
+      const result = await api.adminSaveSettings(token, { growthAcademyUrl: value });
+      setGrowthUrl(result.settings.growthAcademyUrl || '');
+      setMessage(result.settings.growthAcademyUrl ? 'Growth Academy URL saved.' : 'Growth Academy URL cleared. The upgrade prompt will show without a link.');
+    } catch (err) { setError(err.message); } finally { setSavingUrl(false); }
+  };
 
   const invite = async (event) => {
     event.preventDefault(); setBusy(true); setError(''); setMessage('');
@@ -93,6 +110,7 @@ export default function AdminDashboard() {
     {message && <div className="success">{message}</div>}{error && <div className="error global-error">{error}</div>}
     <section className="admin-grid">{[['Total members', summary.total], ['Active access', summary.active], ['Pending invitations', summary.pending], ['Revoked access', summary.revoked]].map(([label, value]) => <article className="stat-card" key={label}><span>{label}</span><strong>{value}</strong></article>)}</section>
     <section className="admin-panel"><h2>Add Growth Academy member</h2><form className="invite-form" onSubmit={invite}><label>Member email<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required /></label><label>Name (optional)<input value={name} onChange={(event) => setName(event.target.value)} /></label><button className="primary" disabled={busy}>Send invitation</button></form></section>
+    <section className="admin-panel"><h2>Growth Academy URL</h2><p className="muted">Free users who have used their one free calendar see a "Join Growth Academy" button. This is the page that button opens. Leave it empty to show the prompt without a button.</p><form className="invite-form settings-form" onSubmit={saveGrowthUrl} noValidate><label>Growth Academy URL<input type="url" inputMode="url" value={growthUrl} onChange={(event) => setGrowthUrl(event.target.value)} placeholder="Enter the Growth Academy website URL" /></label><button className="primary" disabled={savingUrl}>{savingUrl ? 'Saving...' : 'Save'}</button></form></section>
     <section className="admin-panel"><div className="member-toolbar"><div><h2>Growth Academy members</h2><p className="muted">Account status, plan, invitation, and access are managed independently.</p></div><div className="member-controls"><input placeholder="Search email or name" value={search} onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => event.key === 'Enter' && (setPage(1), load())} /><select value={filter} onChange={(event) => { setFilter(event.target.value); setPage(1); }}>{['ALL', 'ACTIVE', 'PENDING', 'EXPIRED', 'REVOKED', 'DEACTIVATED'].map((item) => <option key={item}>{item}</option>)}</select></div></div>
       <div className="member-table"><div className="member-row member-heading"><span>Member</span><span>Account / plan</span><span>Invitation / access</span><span>Actions</span></div>{members.length ? members.map((member) => <div className="member-row" key={member.id}><span><strong>{member.name || 'Unnamed member'}</strong><small>{member.email}</small></span><span className="status">{member.accountStatus || 'ACTIVE'}<small>{member.plan || 'free'}</small></span><span className="status">{member.invitation?.status || 'NONE'}<small>{member.access || 'NONE'}</small></span><span><MemberActions member={member} onAction={action} />{member.invitation && member.invitation.status !== 'REDEEMED' && <button onClick={() => action('resend', member.invitation.id)}>Resend invitation</button>}</span></div>) : <p className="empty-state">{busy ? 'Loading members...' : 'No members found.'}</p>}</div>
       {pagination.pages > 1 && <div className="pagination"><button disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button><span>Page {page} of {pagination.pages}</span><button disabled={page >= pagination.pages} onClick={() => setPage(page + 1)}>Next</button></div>}

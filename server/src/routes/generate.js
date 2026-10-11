@@ -5,7 +5,7 @@ const { requireAuth } = require('../auth');
 const { generateJson } = require('../services/ai');
 const logger = require('../logger');
 const { CALENDAR_LIMIT_CODE, getCalendarAllowance, reserveFreeCalendar, releaseFreeCalendar } = require('../services/entitlements');
-const config = require('../config');
+const { getGrowthAcademyUrl } = require('../services/settings');
 
 const router = express.Router();
 const MAX_CALENDAR_PARTS = 12;
@@ -72,7 +72,7 @@ router.post('/', requireAuth, async (req, res, next) => {
     const isCalendarGeneration = body.stage === 'calendar';
     const allowance = await getCalendarAllowance(user);
     const unlimited = allowance.unlimited;
-    const limitReached = () => res.status(403).json({ success: false, error: 'Your free calendar has already been used.', code: CALENDAR_LIMIT_CODE, growthAcademyUrl: config.growthAcademyUrl || null, requestId: req.requestId });
+    const limitReached = async () => res.status(403).json({ success: false, error: 'Your free calendar has already been used.', code: CALENDAR_LIMIT_CODE, growthAcademyUrl: await getGrowthAcademyUrl() || null, requestId: req.requestId });
     if (isCalendarGeneration && !allowance.canCreate) return limitReached();
     if (!isCalendarGeneration && !unlimited && user.plan === 'free' && user.usageCount >= 25) return res.status(403).json({ success: false, error: 'Usage limit reached' });
     // Free users take their calendar slot before the (slow) generation starts, so simultaneous requests cannot both get through.
