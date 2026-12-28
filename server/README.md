@@ -51,3 +51,33 @@ Transactional email (welcome and password reset) is sent through Resend using th
 - The Growth Academy URL used by the upgrade prompt is managed on the admin page (`GET`/`PUT /api/admin/settings`, admin only) and stored in the `settings` collection. It must be an `http://` or `https://` URL; saving an empty value clears it and the prompt is shown without a link. The saved value is the source of truth. `GROWTH_ACADEMY_URL` in the environment is only a starting value used until an admin saves the setting for the first time.
 - `POST /api/calendar/save` follows the same allowance: a free account can hold one saved calendar (`403`, `code: "SAVED_CALENDAR_LIMIT_REACHED"` afterwards), while premium plans and Growth Academy members are bounded only by a safety cap of 200. A calendar may have up to 200 posts and a name of up to 150 characters. Existing saved calendars are never removed by these limits.
 - Invitation email: the Kit list sync is best-effort, so a Kit outage no longer blocks the invitation. Calls to Kit and Resend time out after 15 seconds, and a Resend rejection includes Resend's own explanation in the message shown to the admin.
+
+## Dashboard, research engine and Lead Magnet Gradeometer
+
+The app opens on a dashboard (`/`) with two tools: the content calendar (`/calendar`) and the Lead Magnet Gradeometer (`/gradeometer`). They are independent: a member can use either, in any order. The frontend host must serve the app for these paths, as it does for `/register` and `/admin`.
+
+**Prompts are built on the server.** `POST /api/generate` no longer accepts prompt text. It takes `{ stage, form, ... }`, checks the answers (`src/services/prompts.js`) and builds every prompt itself, so the Anthropic key can only be used for ShowUpp's own steps. Pages loaded before this change get `400` with `code: "APP_UPDATED"` and a message asking the member to refresh, so deploy the API and the frontend together.
+
+- `stage: "questions"` `{ form }` runs audience research, writes questions from the findings and saves the research (`research` collection). Returns `{ questions: [{ question, source, url }], researchId, sources, trend }`. Questions written without a finding behind them are labelled `ShowUpp suggestion`.
+- `stage: "pillars"` `{ form, questions: [string] }`.
+- `stage: "calendar"` `{ form, slots, pillars, leadMagnetId? }`. With `leadMagnetId` (one of the member's own grades), about one post in four also promotes that lead magnet; the response lists them in `promotedDays`.
+
+**Research engine** (`src/services/research`). Sources run in parallel and each is reported as `ok`, `not_connected` (no key) or `unavailable` (failed this time); one failing source never stops the others. Results are cached per source and search phrase in `research_cache` for `RESEARCH_CACHE_DAYS`.
+
+| Source | Shown as | Needs |
+| --- | --- | --- |
+| SerpApi | Google Autocomplete, Google People also ask, Google Trends | `SERPAPI_API_KEY` |
+| Reddit API | Reddit | `REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET` |
+| YouTube Data API | YouTube | `YOUTUBE_API_KEY` |
+| Claude web search | Forums and social media, Existing lead magnets | `ANTHROPIC_API_KEY` with web search enabled |
+
+**Gradeometer** (`src/routes/leadMagnets.js`, `src/services/gradeometer`).
+
+- `GET /api/lead-magnets/allowance` returns `{ allowance: { unlimited, limit, used, canGrade }, growthAcademyUrl }`. Free members get `FREE_GRADE_LIMIT` grades (re-grades count); grading never uses up the free calendar.
+- `GET /api/lead-magnets/framework` returns the criteria, weights, level definitions and formats.
+- `GET /api/lead-magnets` (summaries, newest first) and `GET /api/lead-magnets/:id` (one grade with its research).
+- `POST /api/lead-magnets/grade` `{ business, leadMagnet: { title, format, problem, promise, leadsTo }, previousId? }` runs audience and competitor research, asks Claude to place the idea on a level from 0 to 4 for each criterion with cited research ids, then calculates the score itself (weight x level / 4, summed). Unknown citations are dropped. The grade is saved with its research in `lead_magnets`. With `previousId` it is a re-grade: it joins that grade's series and stores the previous score. Free slots are reserved before the slow work and released if it fails; `403` with `code: "GRADE_LIMIT_REACHED"` when they are used up.
+
+The framework lives in `src/services/gradeometer/framework.js`. Its weights and level wording are a **draft** to replace with the client's own definitions. Weights must add up to 100, which is checked at start-up. Raise `FRAMEWORK_VERSION` when they change, so saved grades show which version scored them.
+
+`npm run grade-consistency` grades 20 sample lead magnets 3 times each against the same research and reports the spread of scores. It calls the real research sources and the Anthropic API, so it costs money; `npm run grade-consistency -- 3` runs only the first 3.

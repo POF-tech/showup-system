@@ -1,10 +1,10 @@
-export const QUESTION_SOURCES = ['Google People Also Ask', 'Reddit', 'Quora & public forums', 'Social media (TikTok, Instagram, YouTube)'];
+// Research sources in the order they are shown. Names match the server's research service.
+export const QUESTION_SOURCES = ['Google People also ask', 'Google Autocomplete', 'Reddit', 'Forums and social media', 'YouTube', 'ShowUpp suggestion'];
+export const SUGGESTION_SOURCE = 'ShowUpp suggestion';
 export const PLATFORM_COLOURS = { Instagram: '#C2185B', LinkedIn: '#378ADD', TikTok: '#1a1a2e', YouTube: '#E02424', Facebook: '#1877F2', Pinterest: '#BD081C' };
 const DEFAULT_TYPES = { Instagram: 'Reel', LinkedIn: 'Text post', TikTok: 'Short video', YouTube: 'Short', Facebook: 'Post', Pinterest: 'Pin' };
 // Posting weekdays per weekly frequency (0 = Sunday, 1 = Monday ...).
 const POSTING_WEEKDAYS = { 3: [1, 3, 5], 4: [1, 2, 4, 5], 5: [1, 2, 3, 4, 5] };
-// Three detailed posts (~2,000-2,500 output tokens) fit well inside the per-part token cap and AI timeout; six were being cut off.
-const CALENDAR_CHUNK_SIZE = 3;
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 export const slug = (value) => String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, '-');
@@ -47,33 +47,6 @@ export function buildSchedule(form, questions = [], pillars = []) {
   }));
 }
 
-const business = (form) => JSON.stringify({ niche: form.niche, idealClient: form.audience, offer: form.product, helpsWith: form.offer, painPoints: form.pains, platforms: form.platforms });
-
-export function questionsPrompt(form) {
-  return `Return valid JSON only, with no commentary. Research what this audience actively asks online about this business's topic. Business: ${business(form)}.
-Return 32 questions: exactly 8 from each source below, written in the audience's own words the way they would type or post them. Use each source label exactly as written.
-- "${QUESTION_SOURCES[0]}": questions shown in Google's People Also Ask boxes
-- "${QUESTION_SOURCES[1]}": questions and struggles posted in relevant subreddits
-- "${QUESTION_SOURCES[2]}": questions from Quora and niche community forums
-- "${QUESTION_SOURCES[3]}": questions from comments, captions and in-app search on TikTok, Instagram and YouTube
-Format: {"questions":[{"question":"...","source":"${QUESTION_SOURCES[1]}"}]}`;
-}
-
-export function pillarsPrompt(form, questions) {
-  return `Return valid JSON only, with no commentary. Create 3 to 5 content pillars for a search-led social media calendar. Business: ${business(form)}. Audience questions to cover: ${JSON.stringify(questions.map((item) => item.question))}.
-Format: {"pillars":[{"name":"<short pillar name>","description":"<one sentence on what this pillar covers and why it matters to the audience>"}]}`;
-}
-
-export function calendarPrompts(form, slots, pillars) {
-  const chunks = [];
-  for (let start = 0; start < slots.length; start += CALENDAR_CHUNK_SIZE) chunks.push(slots.slice(start, start + CALENDAR_CHUNK_SIZE));
-  return chunks.map((chunk) => `Return valid JSON only, with no commentary. You are planning search-led social media content for this business: ${business(form)}.
-Content pillars: ${JSON.stringify(pillars)}.
-Write one post for each slot below. Keep day, date and platform exactly as given, answer the slot's audience question, and use its pillar. If a slot has a keyDate, tie the post to that event. Use a native format for each platform.
-Slots: ${JSON.stringify(chunk)}
-Format: {"posts":[{"day":1,"date":"YYYY-MM-DD","platform":"...","type":"<native format, e.g. Reel, Carousel, Text post, Short, Pin>","pillar":"...","search":"<the audience question>","topic":"<scroll-stopping post title>","hook":"<opening line or first 3 seconds>","outline":["<key point>","<key point>","<key point>"],"caption":"<ready-to-post caption, 2-4 short sentences>","cta":"<call to action>","visual":"<what to film, design or show>","hashtags":["#tag","#tag","#tag"],"bestTime":"<best posting time for this platform>","formatGuide":"<practical production notes for this platform and format>","why":"<one sentence on why this will get found and engage>"}]}`);
-}
-
 const starterPost = (slot) => ({
   ...slot,
   type: DEFAULT_TYPES[slot.platform] || 'Post',
@@ -86,14 +59,22 @@ const starterPost = (slot) => ({
 });
 
 // Merges AI posts onto the schedule. The schedule stays authoritative for day, date and platform, so every slot is filled.
-export function normalizeCalendar(aiPosts, slots) {
+// promotedDays (from the server) marks the posts that promote the member's lead magnet.
+export function normalizeCalendar(aiPosts, slots, promotedDays = []) {
   const source = Array.isArray(aiPosts) ? aiPosts : [];
   return slots.map((slot) => {
+    const promotes = promotedDays.includes(slot.day);
     const post = source.find((item) => Number(item?.day) === slot.day);
-    if (!post) return starterPost(slot);
-    return { ...starterPost(slot), ...post, day: slot.day, date: slot.date, weekday: slot.weekday, platform: slot.platform, keyDate: slot.keyDate, placeholder: false,
+    if (!post) return { ...starterPost(slot), promotesLeadMagnet: promotes };
+    return { ...starterPost(slot), ...post, day: slot.day, date: slot.date, weekday: slot.weekday, platform: slot.platform, keyDate: slot.keyDate, placeholder: false, promotesLeadMagnet: promotes,
       outline: Array.isArray(post.outline) ? post.outline : [], hashtags: Array.isArray(post.hashtags) ? post.hashtags : [] };
   });
+}
+
+// The newest grade of each lead magnet. Re-grades share a seriesId with the first grade.
+export function latestGrades(grades) {
+  const seen = new Set();
+  return (Array.isArray(grades) ? grades : []).filter((grade) => { const key = grade.seriesId || grade.id; if (seen.has(key)) return false; seen.add(key); return true; });
 }
 
 // Saved calendars created before dates were stored only carry a name such as "2026-10 content calendar".
@@ -114,9 +95,9 @@ export function groupQuestions(questions) {
 const list = (value) => (Array.isArray(value) ? value.join(value[0]?.startsWith?.('#') ? ' ' : ' | ') : value || '');
 
 export function toCsv(rows, month) {
-  const headers = ['Date', 'Day', 'Platform', 'Format', 'Pillar', 'Title', 'Hook', 'Key points', 'Caption', 'Call to action', 'Visual', 'Hashtags', 'Best time', 'Production notes', 'Audience question', 'Why it works', 'Important date'];
+  const headers = ['Date', 'Day', 'Platform', 'Format', 'Pillar', 'Title', 'Hook', 'Key points', 'Caption', 'Call to action', 'Visual', 'Hashtags', 'Best time', 'Production notes', 'Audience question', 'Why it works', 'Important date', 'Promotes lead magnet'];
   const escape = (value) => `"${String(value ?? '').replace(/"/g, '""')}"`;
-  const lines = rows.map((post) => [post.date || dateLabel(month, Number(post.day)), post.day, post.platform, post.type, post.pillar, post.topic, post.hook, list(post.outline), post.caption, post.cta, post.visual, list(post.hashtags), post.bestTime, post.formatGuide, post.search, post.why, post.keyDate]);
+  const lines = rows.map((post) => [post.date || dateLabel(month, Number(post.day)), post.day, post.platform, post.type, post.pillar, post.topic, post.hook, list(post.outline), post.caption, post.cta, post.visual, list(post.hashtags), post.bestTime, post.formatGuide, post.search, post.why, post.keyDate, post.promotesLeadMagnet ? 'Yes' : '']);
   // Leading BOM so Excel opens the file as UTF-8.
   return `﻿${[headers, ...lines].map((row) => row.map(escape).join(',')).join('\r\n')}`;
 }
@@ -131,6 +112,7 @@ export function postToText(post, month) {
     post.cta && `Call to action: ${post.cta}`,
     post.visual && `Visual: ${post.visual}`,
     post.hashtags?.length && `Hashtags: ${post.hashtags.join(' ')}`,
-    post.bestTime && `Best time to post: ${post.bestTime}`
+    post.bestTime && `Best time to post: ${post.bestTime}`,
+    post.promotesLeadMagnet && 'Promotes your lead magnet'
   ].filter(Boolean).join('\n');
 }

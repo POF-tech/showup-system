@@ -2,14 +2,22 @@ import { api, SESSION_ENDED_EVENT } from './api';
 
 beforeEach(() => { global.fetch = jest.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({ posts: [] }), headers: { get: () => null } })); });
 
-test('accepts a calendar request made of chunked prompts', async () => {
-  await expect(api.generate('token', { stage: 'calendar', prompts: ['part one', 'part two'] })).resolves.toEqual({ posts: [] });
-  expect(JSON.parse(global.fetch.mock.calls[0][1].body).prompts).toHaveLength(2);
+test('sends the form answers, never a prompt, for the server to build from', async () => {
+  await expect(api.generate('token', { stage: 'calendar', form: { niche: 'Fitness' }, slots: [{ day: 1 }] })).resolves.toEqual({ posts: [] });
+  const body = JSON.parse(global.fetch.mock.calls[0][1].body);
+  expect(body.form.niche).toBe('Fitness');
+  expect(body.prompt).toBeUndefined();
 });
 
-test('rejects a request with no prompt at all', () => {
-  expect(() => api.generate('token', { stage: 'calendar', prompts: ['  '] })).toThrow(/prompt is empty/);
-  expect(() => api.generate('token', { stage: 'questions', prompt: '' })).toThrow(/prompt is empty/);
+test('rejects a request without a step or form answers', () => {
+  expect(() => api.generate('token', { stage: 'calendar' })).toThrow(/complete the form/);
+  expect(() => api.generate('token', { form: {} })).toThrow(/complete the form/);
+});
+
+test('grades a lead magnet through the Gradeometer route', async () => {
+  await api.gradeLeadMagnet('token', { leadMagnet: { title: 'x' } });
+  expect(global.fetch.mock.calls[0][0]).toMatch(/\/lead-magnets\/grade$/);
+  expect(global.fetch.mock.calls[0][1].method).toBe('POST');
 });
 
 test('a signed-in request rejected as unauthorised announces that the session ended', async () => {

@@ -1,5 +1,6 @@
 const { ObjectId } = require('mongodb');
 const { getDb } = require('../db');
+const config = require('../config');
 
 const GROWTH_ACADEMY = 'GROWTH_ACADEMY';
 const FREE_CALENDAR_LIMIT = 1;
@@ -46,4 +47,27 @@ async function releaseFreeCalendar(userId) {
   await (await getDb()).collection('users').updateOne({ _id: userId, calendarCount: { $gt: 0 } }, { $inc: { calendarCount: -1 } });
 }
 
-module.exports = { GROWTH_ACADEMY, FREE_CALENDAR_LIMIT, CALENDAR_LIMIT_CODE, hasActiveGrowthAccess, grantGrowthAccess, getCalendarAllowance, reserveFreeCalendar, releaseFreeCalendar };
+// Lead magnet grades follow the same pattern as calendars, counted in gradeCount. Re-grades count as grades, because each
+// one runs fresh research. Grading never uses up a free member's calendar.
+const GRADE_LIMIT_CODE = 'GRADE_LIMIT_REACHED';
+
+async function getGradeAllowance(user) {
+  const unlimited = user.plan === 'premium' || await hasActiveGrowthAccess(user._id);
+  const used = user.gradeCount || 0;
+  if (unlimited) return { unlimited: true, limit: null, used, canGrade: true };
+  return { unlimited: false, limit: config.freeGradeLimit, used, canGrade: used < config.freeGradeLimit };
+}
+
+async function reserveFreeGrade(userId) {
+  const result = await (await getDb()).collection('users').updateOne(
+    { _id: userId, $or: [{ gradeCount: { $exists: false } }, { gradeCount: null }, { gradeCount: { $lt: config.freeGradeLimit } }] },
+    { $inc: { gradeCount: 1 } }
+  );
+  return result.modifiedCount === 1;
+}
+
+async function releaseFreeGrade(userId) {
+  await (await getDb()).collection('users').updateOne({ _id: userId, gradeCount: { $gt: 0 } }, { $inc: { gradeCount: -1 } });
+}
+
+module.exports = { GRADE_LIMIT_CODE, getGradeAllowance, reserveFreeGrade, releaseFreeGrade, GROWTH_ACADEMY, FREE_CALENDAR_LIMIT, CALENDAR_LIMIT_CODE, hasActiveGrowthAccess, grantGrowthAccess, getCalendarAllowance, reserveFreeCalendar, releaseFreeCalendar };

@@ -5,6 +5,7 @@ const authRoutes = require('./routes/auth');
 const passwordResetRoutes = require('./routes/passwordReset');
 const calendarRoutes = require('./routes/calendars');
 const generateRoutes = require('./routes/generate');
+const leadMagnetRoutes = require('./routes/leadMagnets');
 const invitationRoutes = require('./routes/invitations');
 const profileRoutes = require('./routes/profile');
 const adminInvitationRoutes = require('./routes/adminInvitations');
@@ -50,6 +51,7 @@ app.use('/api/admin/settings', adminSettingsRoutes);
 app.use('/api/calendars', calendarRoutes);
 app.use('/api/calendar', calendarRoutes);
 app.use('/api/generate', generateRoutes);
+app.use('/api/lead-magnets', leadMagnetRoutes);
 app.use('/', generateRoutes);
 app.use((req, res) => res.status(404).json({ success: false, error: 'Endpoint not found', requestId: req.requestId }));
 app.use((error, req, res, next) => {

@@ -33,7 +33,11 @@ async function getDb() {
         // Reset records are only needed briefly (expiry and hourly rate limiting); remove them after a week.
         nextDatabase.collection('password_resets').createIndex({ createdAt: 1 }, { expireAfterSeconds: 7 * 24 * 60 * 60 }),
         nextDatabase.collection('rate_limits').createIndex({ key: 1, createdAt: -1 }),
-        nextDatabase.collection('rate_limits').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
+        nextDatabase.collection('rate_limits').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+        nextDatabase.collection('lead_magnets').createIndex({ userId: 1, createdAt: -1 }),
+        nextDatabase.collection('research').createIndex({ userId: 1, createdAt: -1 }),
+        nextDatabase.collection('research_cache').createIndex({ key: 1 }, { unique: true }),
+        nextDatabase.collection('research_cache').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
       ]);
       client = nextClient;
       database = nextDatabase;

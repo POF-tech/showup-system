@@ -9,6 +9,8 @@ const MAX_SAVED_CALENDARS = 200;
 const MAX_POSTS_PER_CALENDAR = 200;
 const MAX_NAME_LENGTH = 150;
 
+const isId = (value) => typeof value === 'string' && /^[a-f0-9]{24}$/i.test(value);
+
 const router = express.Router();
 router.use(requireAuth);
 
@@ -17,7 +19,7 @@ router.post('/save', async (req, res, next) => {
   if (typeof body === 'string') {
     try { body = JSON.parse(body); } catch { body = {}; }
   }
-  const { name, data, month } = body || {};
+  const { name, data, month, researchId, leadMagnetId } = body || {};
   if (typeof name !== 'string' || !name.trim() || !Array.isArray(data) || data.length === 0) {
     return res.status(400).json({ success: false, error: 'Calendar name and at least one calendar post are required', requestId: req.requestId });
   }
@@ -38,7 +40,8 @@ router.post('/save', async (req, res, next) => {
       : { success: false, error: 'Your free plan includes one saved calendar, and it has already been saved. Join Growth Academy to save more.', code: 'SAVED_CALENDAR_LIMIT_REACHED', growthAcademyUrl: await getGrowthAcademyUrl() || null, requestId: req.requestId });
     const calendars = db.collection('calendars');
     if (await calendars.countDocuments({ userId }) >= cap) return limitReached();
-    const calendar = { userId, name, data, ...(typeof month === 'string' && /^\d{4}-\d{2}$/.test(month) ? { month } : {}), createdAt: new Date() };
+    // The research behind the calendar's questions, and any lead magnet it promotes, are linked by id.
+    const calendar = { userId, name, data, ...(typeof month === 'string' && /^\d{4}-\d{2}$/.test(month) ? { month } : {}), ...(isId(researchId) ? { researchId: new ObjectId(researchId) } : {}), ...(isId(leadMagnetId) ? { leadMagnetId: new ObjectId(leadMagnetId) } : {}), createdAt: new Date() };
     const result = await calendars.insertOne(calendar);
     // Re-check after writing: if simultaneous saves slipped past the count above, only the earliest ones are kept.
     const kept = await calendars.find({ userId }, { projection: { _id: 1 } }).sort({ createdAt: 1, _id: 1 }).limit(cap).toArray();
@@ -53,7 +56,7 @@ router.post('/save', async (req, res, next) => {
 router.get('/', async (req, res, next) => {
   try {
     const calendars = await (await getDb()).collection('calendars').find({ userId: new ObjectId(req.auth.sub) }).sort({ createdAt: -1 }).toArray();
-    return res.json({ success: true, calendars: calendars.map(({ _id, name, data, month, createdAt }) => ({ id: _id.toString(), name, data, month, created_at: createdAt })) });
+    return res.json({ success: true, calendars: calendars.map(({ _id, name, data, month, leadMagnetId, createdAt }) => ({ id: _id.toString(), name, data, month, leadMagnetId: leadMagnetId?.toString() || null, created_at: createdAt })) });
   } catch (error) { next(error); }
 });
 

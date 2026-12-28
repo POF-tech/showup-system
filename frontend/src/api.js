@@ -37,11 +37,16 @@ export const api = {
   validateInvitation: (token) => request(`/invitations/validate?token=${encodeURIComponent(token)}`),
   registerInvitation: (payload) => request('/auth/invitation-register', { method: 'POST', body: JSON.stringify(payload) }),
   me: (token) => request('/auth/me', { headers: { Authorization: `Bearer ${token}` } }),
+  // The server builds every AI prompt from these answers; the app only sends the form, the chosen questions and the schedule.
   generate: (token, payload) => {
-    const hasPrompt = Boolean(payload?.prompt?.trim()) || (Array.isArray(payload?.prompts) && payload.prompts.some((item) => item?.trim()));
-    if (!hasPrompt) throw new Error('Generation prompt is empty. Please complete the form and try again.');
+    if (!payload?.stage || !payload?.form) throw new Error('Please complete the form and try again.');
     return request('/generate', { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(payload) });
   },
+  gradeAllowance: (token) => request('/lead-magnets/allowance', { headers: { Authorization: `Bearer ${token}` } }),
+  gradeFramework: (token) => request('/lead-magnets/framework', { headers: { Authorization: `Bearer ${token}` } }),
+  grades: (token) => request('/lead-magnets', { headers: { Authorization: `Bearer ${token}` } }),
+  grade: (token, id) => request(`/lead-magnets/${encodeURIComponent(id)}`, { headers: { Authorization: `Bearer ${token}` } }),
+  gradeLeadMagnet: (token, payload) => request('/lead-magnets/grade', { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(payload) }),
   profile: (token) => request('/profile', { headers: { Authorization: `Bearer ${token}` } }),
   saveProfile: (token, payload) => request('/profile', { method: 'PUT', headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(payload) }),
   saveCalendar: (token, payload) => request('/calendar/save', { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(payload) }),

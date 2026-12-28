@@ -3,13 +3,14 @@ import Planner from './Planner';
 import { api } from '../api';
 
 jest.mock('../context/AuthContext', () => ({ useAuth: () => ({ token: 'test-token' }) }));
-jest.mock('../api', () => ({ api: { profile: jest.fn(), saveProfile: jest.fn(), calendars: jest.fn(), calendarAllowance: jest.fn(), generate: jest.fn(), saveCalendar: jest.fn() } }));
+jest.mock('../api', () => ({ api: { profile: jest.fn(), saveProfile: jest.fn(), calendars: jest.fn(), calendarAllowance: jest.fn(), generate: jest.fn(), saveCalendar: jest.fn(), grades: jest.fn() } }));
 
 const savedProfile = { niche: 'Fitness coaching', audience: 'Busy mums', product: 'Online programme', offer: 'Home workouts', pains: 'No time', platforms: ['Instagram', 'TikTok'], frequency: '4' };
 const savedCalendar = { id: 'c1', name: 'November 2026 content calendar', month: '2026-11', created_at: '2026-10-01T00:00:00Z', data: [{ day: 2, date: '2026-11-02', platform: 'Instagram', type: 'Reel', topic: 'Full post', hook: 'Hook', caption: 'Caption', cta: 'Follow', outline: ['a'], hashtags: ['#a'] }] };
 
 beforeEach(() => {
   jest.clearAllMocks();
+  api.grades.mockResolvedValue({ grades: [] });
   api.calendars.mockResolvedValue({ calendars: [savedCalendar] });
   api.calendarAllowance.mockResolvedValue({ success: true, allowance: { unlimited: false, limit: 1, used: 0, canCreate: true }, growthAcademyUrl: null });
   api.saveProfile.mockImplementation(async (token, profile) => ({ success: true, profile }));

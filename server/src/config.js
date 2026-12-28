@@ -21,6 +21,18 @@ const config = {
   anthropicApiKey: process.env.ANTHROPIC_API_KEY,
   anthropicModel: process.env.ANTHROPIC_MODEL || 'claude-sonnet-4-6',
   aiTimeoutMs: Number(process.env.AI_TIMEOUT_MS || 90000),
+  // Research runs Claude's web search tool, which takes longer than a plain request.
+  researchTimeoutMs: Number(process.env.RESEARCH_TIMEOUT_MS || 120000),
+  webSearchTool: process.env.ANTHROPIC_WEB_SEARCH_TOOL || 'web_search_20260318',
+  // Optional research sources. Each one is skipped, and reported as not connected, until its key is set.
+  serpApiKey: process.env.SERPAPI_API_KEY,
+  redditClientId: process.env.REDDIT_CLIENT_ID,
+  redditClientSecret: process.env.REDDIT_CLIENT_SECRET,
+  redditUserAgent: process.env.REDDIT_USER_AGENT || 'web:showupp-research:1.0',
+  youtubeApiKey: process.env.YOUTUBE_API_KEY,
+  researchCacheDays: Number(process.env.RESEARCH_CACHE_DAYS || 7),
+  // Lead magnet grades (re-grades included) a free member may run. Premium and Growth Academy members are unlimited.
+  freeGradeLimit: Number(process.env.FREE_GRADE_LIMIT || 3),
   invitationExpiryDays: Number(process.env.INVITATION_EXPIRY_DAYS || 7),
   publicAppUrl: process.env.PUBLIC_APP_URL || 'http://localhost:3000',
   adminEmails: String(process.env.ADMIN_EMAILS || '').split(',').map((email) => email.trim().toLowerCase()).filter(Boolean),
@@ -50,6 +62,15 @@ function validateConfig({ requireAi = false } = {}) {
   }
   if (!Number.isInteger(config.aiTimeoutMs) || config.aiTimeoutMs < 1000 || config.aiTimeoutMs > 120000) {
     throw new Error('AI_TIMEOUT_MS must be between 1000 and 120000 milliseconds');
+  }
+  if (!Number.isInteger(config.researchTimeoutMs) || config.researchTimeoutMs < 10000 || config.researchTimeoutMs > 300000) {
+    throw new Error('RESEARCH_TIMEOUT_MS must be between 10000 and 300000 milliseconds');
+  }
+  if (!Number.isInteger(config.freeGradeLimit) || config.freeGradeLimit < 0 || config.freeGradeLimit > 100) {
+    throw new Error('FREE_GRADE_LIMIT must be a whole number between 0 and 100');
+  }
+  if (!Number.isInteger(config.researchCacheDays) || config.researchCacheDays < 1 || config.researchCacheDays > 90) {
+    throw new Error('RESEARCH_CACHE_DAYS must be between 1 and 90');
   }
   if (!Number.isInteger(config.passwordResetExpiryMinutes) || config.passwordResetExpiryMinutes < 5 || config.passwordResetExpiryMinutes > 1440) {
     throw new Error('PASSWORD_RESET_EXPIRY_MINUTES must be between 5 and 1440');

@@ -9,7 +9,8 @@
   "scripts": {
     "start": "node src/index.js",
     "dev": "nodemon src/index.js",
-    "test": "node --test"
+    "test": "node --test",
+    "grade-consistency": "node scripts/gradeConsistency.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",
