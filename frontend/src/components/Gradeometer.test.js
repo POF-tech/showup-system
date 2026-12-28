@@ -61,7 +61,9 @@ test('grading shows the score, breakdown, research and recommendations', async (
   expect(screen.getAllByText('How do I onboard clients?')[0].closest('a')).toHaveAttribute('href', 'https://www.reddit.com/r/x/1');
   expect(screen.getAllByText('Onboarding checklist')[0].closest('a')).toHaveAttribute('href', 'https://example.com/lm');
   expect(screen.getByText('Use the word "welcome pack".')).toBeInTheDocument();
-  expect(screen.getByText('Not connected')).toBeInTheDocument();
+  expect(screen.getByText('12 found')).toBeInTheDocument();
+  expect(screen.queryByText(/not connected/i)).not.toBeInTheDocument();
+  expect(screen.queryByText(/did not respond/)).not.toBeInTheDocument();
   expect(window.location.search).toBe('?id=g2');
 });
 
@@ -127,4 +129,19 @@ describe('dashboard', () => {
     await waitFor(() => expect(api.saveProfile).toHaveBeenCalledWith('test-token', expect.objectContaining({ niche: 'Coaching', audience: 'New coaches' })));
     await waitFor(() => expect(screen.queryByText('Tell us about your business')).not.toBeInTheDocument());
   });
+});
+
+test('when a source failed, members get a plain note instead of a list of failures', async () => {
+  api.gradeLeadMagnet.mockResolvedValue({ grade: savedGrade({ research: { ...savedGrade().research, sources: [{ name: 'YouTube', status: 'ok', count: 5 }, { name: 'Google Trends', status: 'unavailable', count: 0 }] } }) });
+  await fillAndSubmit();
+  expect(await screen.findByText(/did not respond this time/)).toBeInTheDocument();
+  expect(screen.queryByText('Google Trends')).not.toBeInTheDocument();
+});
+
+test('when no research came back, no score is shown and the member is told to try again', async () => {
+  api.gradeLeadMagnet.mockRejectedValue(Object.assign(new Error('We could not gather any research for this idea just now, so it has not been scored. Please try again in a few minutes. This did not use up a grade.'), { code: 'RESEARCH_UNAVAILABLE' }));
+  await fillAndSubmit();
+  expect(await screen.findByText(/has not been scored/)).toBeInTheDocument();
+  expect(screen.queryByLabelText(/^Score \d+ out of 100$/)).not.toBeInTheDocument();
+  expect(screen.getByText('Grade my lead magnet')).toBeInTheDocument();
 });

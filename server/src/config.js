@@ -23,12 +23,12 @@ const config = {
   aiTimeoutMs: Number(process.env.AI_TIMEOUT_MS || 90000),
   // Research runs Claude's web search tool, which takes longer than a plain request.
   researchTimeoutMs: Number(process.env.RESEARCH_TIMEOUT_MS || 120000),
-  webSearchTool: process.env.ANTHROPIC_WEB_SEARCH_TOOL || 'web_search_20260318',
+  // The basic tool: the newer web_search_20260318 filters results by running code between searches, which took over
+  // two minutes for one research step and timed out.
+  webSearchTool: process.env.ANTHROPIC_WEB_SEARCH_TOOL || 'web_search_20250305',
   // Optional research sources. Each one is skipped, and reported as not connected, until its key is set.
+  // SERPAPI_API_KEY also covers Reddit (Google's index of reddit.com).
   serpApiKey: process.env.SERPAPI_API_KEY,
-  redditClientId: process.env.REDDIT_CLIENT_ID,
-  redditClientSecret: process.env.REDDIT_CLIENT_SECRET,
-  redditUserAgent: process.env.REDDIT_USER_AGENT || 'web:showupp-research:1.0',
   youtubeApiKey: process.env.YOUTUBE_API_KEY,
   researchCacheDays: Number(process.env.RESEARCH_CACHE_DAYS || 7),
   // Lead magnet grades (re-grades included) a free member may run. Premium and Growth Academy members are unlimited.

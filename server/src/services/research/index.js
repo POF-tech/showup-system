@@ -9,6 +9,22 @@ const sources = require('./sources');
 const { SOURCE } = sources;
 const clip = (value, max = 300) => String(value || '').replace(/\s+/g, ' ').trim().slice(0, max);
 
+// The latest result from each source since the server started, for the admin research panel. Members never see it.
+const health = new Map();
+function recordHealth(name, status, count, error) {
+  if (status === 'not_connected') return;
+  health.set(name, { status, count, at: new Date().toISOString(), ...(error ? { error: clip(error.message, 160) } : {}) });
+}
+
+// Every source with whether its key is set and how it last went, in display order.
+function sourceHealth(adapters = sources) {
+  const configured = {
+    [SOURCE.autocomplete]: adapters.serpApi.configured(), [SOURCE.peopleAlsoAsk]: adapters.serpApi.configured(), [SOURCE.trends]: adapters.serpApi.configured(),
+    [SOURCE.reddit]: adapters.serpApi.configured(), [SOURCE.youtube]: adapters.youtube.configured(), [SOURCE.web]: adapters.web.configured(), [SOURCE.market]: adapters.market.configured()
+  };
+  return Object.values(SOURCE).map((name) => ({ name, configured: Boolean(configured[name]), last: health.get(name) || null }));
+}
+
 // Results are cached per source and search phrase, so the same searches are not paid for twice within RESEARCH_CACHE_DAYS.
 const mongoCache = {
   async get(key) {
@@ -42,7 +58,7 @@ async function cached(cache, name, input, work) {
 // Short phrases people would actually type, derived from the business or lead magnet, so every source searches well.
 async function searchPhrases(business, topic, generate = generateJson) {
   try {
-    const result = await generate(`Return valid JSON only, with no commentary. Write 3 short search phrases (2 to 5 words each) that this audience would type into Google or Reddit when looking for help with this topic. Use their everyday words, not marketing language.
+    const result = await generate(`Return valid JSON only, with no commentary. Write 3 short search phrases (2 to 5 words each) that this audience would type into Google or post on Reddit when looking for help with this topic. Use their everyday words, not marketing language.
 Niche: ${clip(business.niche, 200)}. Audience: ${clip(business.audience, 300)}. Topic: ${clip(topic, 400)}.
 Format: {"phrases":["...","...","..."]}`, 300);
     const phrases = (Array.isArray(result?.phrases) ? result.phrases : []).map((phrase) => clip(phrase, 80)).filter(Boolean).slice(0, 3);
@@ -70,10 +86,12 @@ async function researchAudience({ business, topic }, deps = {}) {
       const value = await work();
       const count = Array.isArray(value) ? value.length : (value ? 1 : 0);
       report.push({ name, status: 'ok', count });
+      recordHealth(name, 'ok', count);
       return value;
     } catch (error) {
       logger.warn('research.source.failure', { source: name, statusCode: error.statusCode, errorMessage: error.message });
       report.push({ name, status: 'unavailable', count: 0 });
+      recordHealth(name, 'unavailable', 0, error);
       return null;
     }
   };
@@ -89,7 +107,7 @@ async function researchAudience({ business, topic }, deps = {}) {
     run(SOURCE.autocomplete, serpConnected, perPhrase('autocomplete', adapters.serpApi.autocomplete)),
     run(SOURCE.peopleAlsoAsk, serpConnected, perPhrase('paa', adapters.serpApi.peopleAlsoAsk)),
     run(SOURCE.trends, serpConnected, async () => (await cached(cache, 'trends', phrases[0], () => adapters.serpApi.trends(phrases[0], fetchImpl))).value),
-    run(SOURCE.reddit, adapters.reddit.configured(), perPhrase('reddit', adapters.reddit.search)),
+    run(SOURCE.reddit, serpConnected, perPhrase('reddit', adapters.serpApi.reddit)),
     run(SOURCE.youtube, adapters.youtube.configured(), perPhrase('youtube', adapters.youtube.search)),
     run(SOURCE.web, adapters.web.configured(), async () => (await cached(cache, 'web', { phrases, audience: business.audience }, () => adapters.web.search({ phrases, business }, search))).value)
   ]);
@@ -106,9 +124,11 @@ async function researchMarket({ business, leadMagnet }, deps = {}) {
   if (!adapters.market.configured()) return { leadMagnets: [], source: { name: SOURCE.market, status: 'not_connected', count: 0 } };
   try {
     const { value } = await cached(cache, 'market', { niche: business.niche, audience: business.audience, title: leadMagnet.title, format: leadMagnet.format, problem: leadMagnet.problem }, () => adapters.market.search({ business, leadMagnet }, search));
+    recordHealth(SOURCE.market, 'ok', value.length);
     return { leadMagnets: value.map((item, index) => ({ id: `m${index + 1}`, ...item })), source: { name: SOURCE.market, status: 'ok', count: value.length } };
   } catch (error) {
     logger.warn('research.source.failure', { source: SOURCE.market, statusCode: error.statusCode, errorMessage: error.message });
+    recordHealth(SOURCE.market, 'unavailable', 0, error);
     return { leadMagnets: [], source: { name: SOURCE.market, status: 'unavailable', count: 0 } };
   }
 }
@@ -124,4 +144,4 @@ async function loadResearch(userId, researchId) {
   return (await getDb()).collection('research').findOne({ _id: new ObjectId(researchId), userId: new ObjectId(String(userId)) });
 }
 
-module.exports = { researchAudience, researchMarket, saveResearch, loadResearch, searchPhrases, memoryCache, SOURCE };
+module.exports = { researchAudience, researchMarket, saveResearch, loadResearch, searchPhrases, memoryCache, sourceHealth, SOURCE };

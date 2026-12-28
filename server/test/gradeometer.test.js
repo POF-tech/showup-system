@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { CRITERIA, FORMATS, validateFramework } = require('../src/services/gradeometer/framework');
 const { computeScore, confidenceFor, buildGrade, buildScoringPrompt } = require('../src/services/gradeometer/scoring');
-const { sanitizeGradeRequest, gradeLeadMagnet } = require('../src/routes/leadMagnets');
+const { sanitizeGradeRequest, gradeLeadMagnet, RESEARCH_UNAVAILABLE_CODE } = require('../src/routes/leadMagnets');
 
 const audience = {
   phrases: ['client onboarding'],
@@ -90,6 +90,13 @@ test('grade requests need the key fields and a listed format', () => {
   assert.match(sanitizeGradeRequest({ business, leadMagnet, previousId: 'bad' }).error, /earlier grade/);
 });
 
+test('a niche saved on the profile is accepted at the same length the profile allows', () => {
+  const leadMagnet = { title: 'Checklist', format: FORMATS[0], problem: 'Messy onboarding', promise: 'Smooth first week' };
+  const business = { niche: 'n'.repeat(1500), audience: 'New coaches', product: '1:1 coaching' };
+  assert.equal(sanitizeGradeRequest({ business, leadMagnet }).error, undefined);
+  assert.equal(sanitizeGradeRequest({ business: { ...business, niche: 'n'.repeat(2001) }, leadMagnet }).error, 'Your niche is too long. Please keep it to 2,000 characters or fewer.');
+});
+
 test('grading runs audience and market research, then scores with them', async () => {
   const seen = {};
   const result = await gradeLeadMagnet({ business: { niche: 'Coaching', audience: 'New coaches' }, leadMagnet: { title: 'Checklist', problem: 'Messy onboarding' } }, {
@@ -101,4 +108,15 @@ test('grading runs audience and market research, then scores with them', async (
   assert.match(seen.prompt, /Onboarding checklist/);
   assert.equal(result.grade.score, 75);
   assert.equal(result.competitors, market);
+});
+
+test('an idea is not scored when no research came back', async () => {
+  let scored = false;
+  const empty = { phrases: ['x'], findings: [], trend: null, sources: [{ name: 'YouTube', status: 'unavailable', count: 0 }] };
+  await assert.rejects(gradeLeadMagnet({ business: { niche: 'Coaching', audience: 'New coaches' }, leadMagnet: { title: 'Checklist', problem: 'Messy onboarding' } }, {
+    research: async () => empty,
+    market: async () => ({ leadMagnets: [], source: { name: 'Existing lead magnets', status: 'unavailable', count: 0 } }),
+    generate: async () => { scored = true; return { criteria: allLevels(3) }; }
+  }), (error) => error.code === RESEARCH_UNAVAILABLE_CODE && error.statusCode === 503 && /did not use up a grade/.test(error.message));
+  assert.equal(scored, false, 'no AI scoring call is made');
 });

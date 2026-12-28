@@ -54,6 +54,7 @@ export const api = {
   calendars: (token) => request('/calendars', { headers: { Authorization: `Bearer ${token}` } }),
   calendar: (token, id) => request(`/calendar/${id}`, { headers: { Authorization: `Bearer ${token}` } }),
   adminSettings: (token) => request('/admin/settings', { headers: { Authorization: `Bearer ${token}` } }),
+  adminResearch: (token) => request('/admin/settings/research', { headers: { Authorization: `Bearer ${token}` } }),
   adminSaveSettings: (token, payload) => request('/admin/settings', { method: 'PUT', headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(payload) }),
   adminMembers: (token, params = {}) => request(`/admin/invitations/members?${new URLSearchParams(params)}`, { headers: { Authorization: `Bearer ${token}` } }),
   adminMember: (token, id) => request(`/admin/invitations/members/${id}`, { headers: { Authorization: `Bearer ${token}` } }),

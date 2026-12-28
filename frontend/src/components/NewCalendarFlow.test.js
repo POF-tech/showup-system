@@ -142,7 +142,7 @@ test('an entitled user goes straight to the reminder and on to a new calendar', 
 test('ticking the box sends the chosen lead magnet and marks the promoted posts', async () => {
   api.grades.mockResolvedValue({ grades: [{ id: 'g3', seriesId: 'g1', title: 'Re-graded checklist', score: 78 }, { id: 'g1', seriesId: 'g1', title: 'First checklist', score: 70 }] });
   api.generate.mockImplementation(async (token, payload) => {
-    if (payload.stage === 'questions') return { questions: [{ question: 'How do I start?', source: 'Reddit', url: 'https://www.reddit.com/r/x/1' }], researchId: 'r1', sources: [{ name: 'Reddit', status: 'ok', count: 4 }, { name: 'YouTube', status: 'not_connected', count: 0 }] };
+    if (payload.stage === 'questions') return { questions: [{ question: 'How do I start?', source: 'Reddit', url: 'https://www.reddit.com/r/x/1' }], researchId: 'r1', sources: [{ name: 'Reddit', status: 'ok', count: 4 }, { name: 'YouTube', status: 'not_connected', count: 0 }, { name: 'Google Trends', status: 'unavailable', count: 0 }] };
     if (payload.stage === 'pillars') return { pillars: [{ name: 'Basics', description: 'Start here' }] };
     return { posts: [{ day: payload.slots[0].day, topic: 'Generated post', cta: 'Get the checklist' }], failedParts: 0, promotedDays: [payload.slots[0].day] };
   });
@@ -151,7 +151,9 @@ test('ticking the box sends the chosen lead magnet and marks the promoted posts'
   fireEvent.click(screen.getByText('Next: choose your platforms'));
   fireEvent.click(await screen.findByText('Find audience questions'));
   expect(await screen.findByText('View source')).toHaveAttribute('href', 'https://www.reddit.com/r/x/1');
-  expect(screen.getByText(/YouTube \(not connected\)/)).toBeInTheDocument();
+  expect(screen.getByText(/Reddit \(4\)/)).toBeInTheDocument();
+  // Setup status is for admins: members never see sources that are not connected or failed.
+  expect(screen.queryByText(/not connected|unavailable|Not used this time/i)).not.toBeInTheDocument();
   fireEvent.click(screen.getByText('Build my content pillars'));
   const box = await screen.findByLabelText('Include posts that promote my lead magnet');
   expect(box).not.toBeChecked();

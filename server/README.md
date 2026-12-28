@@ -62,14 +62,15 @@ The app opens on a dashboard (`/`) with two tools: the content calendar (`/calen
 - `stage: "pillars"` `{ form, questions: [string] }`.
 - `stage: "calendar"` `{ form, slots, pillars, leadMagnetId? }`. With `leadMagnetId` (one of the member's own grades), about one post in four also promotes that lead magnet; the response lists them in `promotedDays`.
 
-**Research engine** (`src/services/research`). Sources run in parallel and each is reported as `ok`, `not_connected` (no key) or `unavailable` (failed this time); one failing source never stops the others. Results are cached per source and search phrase in `research_cache` for `RESEARCH_CACHE_DAYS`.
+**Research engine** (`src/services/research`). Sources run in parallel and each is reported as `ok`, `not_connected` (no key) or `unavailable` (failed this time); one failing source never stops the others. Members only see the sources that found something; admins see every source's setup and latest result at `GET /api/admin/settings/research`. A grade is refused, without using a free grade, when no source finds anything. Results are cached per source and search phrase in `research_cache` for `RESEARCH_CACHE_DAYS`.
 
 | Source | Shown as | Needs |
 | --- | --- | --- |
-| SerpApi | Google Autocomplete, Google People also ask, Google Trends | `SERPAPI_API_KEY` |
-| Reddit API | Reddit | `REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET` |
+| SerpApi | Google Autocomplete, Google People also ask, Google Trends, Reddit | `SERPAPI_API_KEY` |
 | YouTube Data API | YouTube | `YOUTUBE_API_KEY` |
-| Claude web search | Forums and social media, Existing lead magnets | `ANTHROPIC_API_KEY` with web search enabled |
+| Claude web search | Forums and social media, Existing lead magnets | `ANTHROPIC_API_KEY` (web search is on unless switched off in the Claude Console) |
+
+Reddit closed new Data API access on 31 October 2026 and blocks Anthropic's web search, so Reddit threads come from a Google search of reddit.com through SerpApi.
 
 **Gradeometer** (`src/routes/leadMagnets.js`, `src/services/gradeometer`).
 

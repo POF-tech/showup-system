@@ -11,17 +11,20 @@ const { FORMATS, CRITERIA } = require('../services/gradeometer/framework');
 const { buildScoringPrompt, buildGrade } = require('../services/gradeometer/scoring');
 
 const MAX_SAVED_GRADES = 500;
-const BUSINESS_FIELDS = { niche: 200, audience: 2000, product: 2000, offer: 2000, pains: 2000 };
+const RESEARCH_UNAVAILABLE_CODE = 'RESEARCH_UNAVAILABLE';
+// Business details come prefilled from the saved profile, so they share the profile's 2000-character limit.
+const BUSINESS_FIELDS = { niche: 2000, audience: 2000, product: 2000, offer: 2000, pains: 2000 };
 const LEAD_MAGNET_FIELDS = { title: 200, format: 60, problem: 1000, promise: 1000, leadsTo: 1000 };
+const FIELD_LABELS = { niche: 'Your niche', audience: 'Your ideal client', product: 'What you offer', offer: 'What you help them with', pains: 'Their biggest pain points', title: 'The title', format: 'The format', problem: 'The problem it solves', promise: 'The result it promises', leadsTo: 'The product or service it leads to' };
 const REQUIRED = { 'business.niche': 'your niche', 'business.audience': 'your ideal client', 'business.product': 'what you offer', 'leadMagnet.title': 'the lead magnet title', 'leadMagnet.problem': 'the problem it solves', 'leadMagnet.promise': 'the result it promises' };
 
 function readFields(input, limits) {
   const source = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
   const values = {};
   for (const [key, max] of Object.entries(limits)) {
-    if (source[key] !== undefined && typeof source[key] !== 'string') return { error: `${key} must be text` };
+    if (source[key] !== undefined && typeof source[key] !== 'string') return { error: `${FIELD_LABELS[key] || key} must be text.` };
     const value = String(source[key] || '').trim();
-    if (value.length > max) return { error: `${key} must be ${max} characters or fewer` };
+    if (value.length > max) return { error: `${FIELD_LABELS[key] || key} is too long. Please keep it to ${max.toLocaleString('en-GB')} characters or fewer.` };
     values[key] = value;
   }
   return { values };
@@ -89,6 +92,14 @@ async function gradeLeadMagnet({ business, leadMagnet }, deps = {}) {
     research({ business, topic: `${leadMagnet.title}. ${leadMagnet.problem}` }),
     market({ business, leadMagnet })
   ]);
+  // A score with no research behind it would only be the AI's opinion, so the grade is refused instead.
+  if (!audience.findings.length && !competitors.leadMagnets.length) {
+    const error = new Error('We could not gather any research for this idea just now, so it has not been scored. Please try again in a few minutes. This did not use up a grade.');
+    error.statusCode = 503;
+    error.code = RESEARCH_UNAVAILABLE_CODE;
+    error.sources = [...audience.sources, competitors.source].map((source) => `${source.name}: ${source.status}`);
+    throw error;
+  }
   const aiResult = await generate(buildScoringPrompt({ business, leadMagnet, audience, market: competitors }), 6000);
   const grade = buildGrade(aiResult, { audience, market: competitors });
   return { grade, audience, competitors };
@@ -128,6 +139,10 @@ router.post('/grade', async (req, res, next) => {
       outcome = await gradeLeadMagnet(input);
     } catch (error) {
       if (reserved) await releaseFreeGrade(user._id).catch((releaseError) => logger.error('grade.release.failure', { requestId: req.requestId, errorMessage: releaseError.message }));
+      if (error.code === RESEARCH_UNAVAILABLE_CODE) {
+        logger.warn('grade.research_unavailable', { requestId: req.requestId, sources: error.sources });
+        return res.status(503).json({ success: false, error: error.message, code: RESEARCH_UNAVAILABLE_CODE, requestId: req.requestId });
+      }
       throw error;
     }
     phase = 'database.grade_save';
@@ -153,3 +168,4 @@ router.post('/grade', async (req, res, next) => {
 module.exports = router;
 module.exports.sanitizeGradeRequest = sanitizeGradeRequest;
 module.exports.gradeLeadMagnet = gradeLeadMagnet;
+module.exports.RESEARCH_UNAVAILABLE_CODE = RESEARCH_UNAVAILABLE_CODE;

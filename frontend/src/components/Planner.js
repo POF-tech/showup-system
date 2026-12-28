@@ -78,15 +78,13 @@ export default function Planner() {
   </main>;
 }
 
-// Which sources the questions came from, and which are not connected, so the research is never overstated.
+// Which sources the questions came from, so the research is never overstated. Setup status is for admins only.
 function SourceSummary({ sources, questions }) {
   if (!sources.length) return null;
   const found = sources.filter((source) => source.status === 'ok' && source.count > 0);
-  const missing = sources.filter((source) => source.status !== 'ok');
   const suggested = questions.filter((item) => item.source === SUGGESTION_SOURCE).length;
   return <div className="source-summary">
     {found.length > 0 && <p><b>Researched:</b> {found.map((source) => `${source.name} (${source.count})`).join(' · ')}</p>}
-    {missing.length > 0 && <p><b>Not used this time:</b> {missing.map((source) => `${source.name}${source.status === 'not_connected' ? ' (not connected)' : ' (unavailable)'}`).join(' · ')}</p>}
     {suggested > 0 && <p>{suggested} question{suggested === 1 ? ' is a ShowUpp suggestion' : 's are ShowUpp suggestions'}, written from your business details where the research was thin.</p>}
   </div>;
 }

@@ -12,7 +12,6 @@ const CONFIDENCE = {
   medium: 'Medium confidence: a fair amount of research behind this score.',
   low: 'Low confidence: little research was found, so treat this score as a rough guide.'
 };
-const STATUS = { ok: 'Found', not_connected: 'Not connected', unavailable: 'Unavailable this time' };
 const STEPS = ['Choosing search phrases for this topic...', 'Checking Google searches and People also ask...', 'Reading Reddit threads and YouTube comments...', 'Searching forums and social media...', 'Finding similar lead magnets already offered...', 'Scoring the idea against the 8 criteria...', 'Writing your recommendations...'];
 
 function Progress() {
@@ -35,6 +34,16 @@ function GradeLimit({ url, limit, onClose }) {
 }
 
 const SourceLink = ({ url, children }) => (url ? <a href={url} target="_blank" rel="noopener noreferrer">{children}</a> : children);
+
+// Members only see the sources that found something. Setup status (keys, outages) is for admins, on the admin page.
+function ResearchSources({ sources }) {
+  const found = sources.filter((source) => source.status === 'ok' && source.count > 0);
+  const failed = sources.some((source) => source.status === 'unavailable');
+  return <>
+    {found.length > 0 && <div className="source-table">{found.map((source) => <div key={source.name} className="ok"><span>{source.name}</span><span>{source.count} found</span></div>)}</div>}
+    {failed && <p className="muted small">Some research sources did not respond this time, so this grade is based on less research than usual. Re-grading later may give a fuller picture.</p>}
+  </>;
+}
 
 function Results({ saved, framework, onRegrade, onNew }) {
   const { grade, research, leadMagnet } = saved;
@@ -97,7 +106,7 @@ function Results({ saved, framework, onRegrade, onNew }) {
     </div>
 
     <h3 className="section-title">Research behind this grade</h3>
-    <div className="source-table">{(research?.sources || []).map((source) => <div key={source.name} className={source.status}><span>{source.name}</span><span>{source.status === 'ok' ? `${source.count} found` : STATUS[source.status]}</span></div>)}</div>
+    <ResearchSources sources={research?.sources || []} />
     {research?.phrases?.length > 0 && <p className="muted small">Searched for: {research.phrases.map((phrase) => `"${phrase}"`).join(', ')}.</p>}
     <p className="profile-note">The score measures demand, fit and positioning before the lead magnet is made. It does not predict exact sign-up numbers, which also depend on your landing page, traffic and promotion.</p>
 
@@ -175,13 +184,13 @@ export default function Gradeometer() {
       {previousId && <p className="profile-note">You're re-grading an earlier idea. Change anything below, then grade it again to compare the scores.</p>}
       <h2>About your business</h2>
       {businessReady && !editingBusiness ? <div className="business-summary"><p><b>{business.niche}</b> for {business.audience}. You offer {business.product}.</p><button type="button" className="text-button" onClick={() => setEditingBusiness(true)}>Edit business details</button></div>
-        : BUSINESS_FIELDS.map(([key, label, kind]) => <label key={key}>{label}{kind === 'textarea' ? <textarea value={business[key]} onChange={businessField(key)} /> : <input value={business[key]} onChange={businessField(key)} required={['niche', 'audience', 'product'].includes(key)} />}</label>)}
+        : BUSINESS_FIELDS.map(([key, label, kind]) => <label key={key}>{label}{kind === 'textarea' ? <textarea value={business[key]} onChange={businessField(key)} maxLength={2000} /> : <input value={business[key]} onChange={businessField(key)} maxLength={2000} required={['niche', 'audience', 'product'].includes(key)} />}</label>)}
       <h2 className="form-section">Your lead magnet idea</h2>
-      <label>Title<input value={leadMagnet.title} onChange={leadField('title')} placeholder="e.g. The 7-Day Client Onboarding Checklist" required /></label>
+      <label>Title<input value={leadMagnet.title} onChange={leadField('title')} maxLength={200} placeholder="e.g. The 7-Day Client Onboarding Checklist" required /></label>
       <label>Format<select value={leadMagnet.format} onChange={leadField('format')} required><option value="">Choose a format</option>{formats.map((format) => <option key={format} value={format}>{format}</option>)}</select></label>
-      <label>The problem it solves<textarea value={leadMagnet.problem} onChange={leadField('problem')} placeholder="What is your audience struggling with?" required /></label>
-      <label>The result it promises<textarea value={leadMagnet.promise} onChange={leadField('promise')} placeholder="What will they have or be able to do after using it?" required /></label>
-      <label>The product or service it leads to<input value={leadMagnet.leadsTo} onChange={leadField('leadsTo')} /></label>
+      <label>The problem it solves<textarea value={leadMagnet.problem} onChange={leadField('problem')} maxLength={1000} placeholder="What is your audience struggling with?" required /></label>
+      <label>The result it promises<textarea value={leadMagnet.promise} onChange={leadField('promise')} maxLength={1000} placeholder="What will they have or be able to do after using it?" required /></label>
+      <label>The product or service it leads to<input value={leadMagnet.leadsTo} onChange={leadField('leadsTo')} maxLength={1000} /></label>
       {busy && <Progress />}
       {!ready && <p className="button-note left">Fill in your business details, the title, format, problem and promised result to continue.</p>}
       <div className="actions"><Link to="/" className="outline">Cancel</Link><button className="primary" type="submit" disabled={!ready || busy}>{busy ? 'Researching and scoring...' : previousId ? 'Re-grade my lead magnet' : 'Grade my lead magnet'}</button></div>

@@ -28,7 +28,7 @@ async function fetchJson(url, options = {}, fetchImpl = fetch) {
   return response.json();
 }
 
-// Google Autocomplete, People also ask and Trends come from SerpApi, a licensed search-data service.
+// Google Autocomplete, People also ask, Trends and Reddit threads come from SerpApi, a licensed search-data service.
 const serpApi = {
   configured: () => !config.isPlaceholder(config.serpApiKey),
   async search(params, fetchImpl) {
@@ -43,6 +43,17 @@ const serpApi = {
   async peopleAlsoAsk(phrase, fetchImpl) {
     const data = await serpApi.search({ engine: 'google', q: phrase, gl: 'uk', hl: 'en' }, fetchImpl);
     return (data.related_questions || []).map((item) => ({ source: SOURCE.peopleAlsoAsk, text: clip(item.question), url: item.link || `https://www.google.com/search?${new URLSearchParams({ q: item.question || phrase })}`, kind: 'question' }))
+      .filter((item) => item.text).slice(0, 8);
+  },
+  // Reddit closed new API access in 2026 and blocks Anthropic's web search, so threads come from Google's index of reddit.com.
+  async reddit(phrase, fetchImpl) {
+    const data = await serpApi.search({ engine: 'google', q: `${phrase} site:reddit.com`, gl: 'uk', hl: 'en', num: '10' }, fetchImpl);
+    return (data.organic_results || []).filter((item) => /^https:\/\/(www\.|old\.)?reddit\.com\/r\/[^/]+\/comments\//.test(item.link || ''))
+      .map((item) => {
+        const subreddit = (item.link.match(/\/r\/([^/]+)\//) || [])[1] || '';
+        const text = clip(String(item.title || '').replace(/\s*[:|-]\s*r\/\w+\s*$/i, '').replace(/\s*[-|]\s*Reddit\s*$/i, ''));
+        return { source: SOURCE.reddit, text, url: item.link, kind: looksLikeQuestion(text) ? 'question' : 'discussion', meta: { subreddit: subreddit ? `r/${subreddit}` : '' } };
+      })
       .filter((item) => item.text).slice(0, 8);
   },
   // Relative interest over the last 12 months. The direction compares the latest quarter with the first.
@@ -66,33 +77,6 @@ function trendDirection(values) {
   return 'steady';
 }
 
-// Reddit's official API with an app-only token. Commercial use needs Reddit to approve the app.
-let redditToken = null;
-const reddit = {
-  configured: () => !config.isPlaceholder(config.redditClientId) && !config.isPlaceholder(config.redditClientSecret),
-  async token(fetchImpl) {
-    if (redditToken && redditToken.expiresAt > Date.now() + 60000) return redditToken.value;
-    const credentials = Buffer.from(`${config.redditClientId}:${config.redditClientSecret}`).toString('base64');
-    const data = await fetchJson('https://www.reddit.com/api/v1/access_token', {
-      method: 'POST',
-      headers: { Authorization: `Basic ${credentials}`, 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': config.redditUserAgent },
-      body: 'grant_type=client_credentials'
-    }, fetchImpl);
-    redditToken = { value: data.access_token, expiresAt: Date.now() + (Number(data.expires_in) || 3600) * 1000 };
-    return redditToken.value;
-  },
-  async search(phrase, fetchImpl) {
-    const token = await reddit.token(fetchImpl);
-    const data = await fetchJson(`https://oauth.reddit.com/search?${new URLSearchParams({ q: phrase, sort: 'relevance', t: 'year', limit: '25', type: 'link' })}`, {
-      headers: { Authorization: `Bearer ${token}`, 'User-Agent': config.redditUserAgent }
-    }, fetchImpl);
-    return (data.data?.children || []).map((child) => child.data || {}).filter((post) => post.title && !post.over_18)
-      .sort((a, b) => (b.num_comments || 0) - (a.num_comments || 0)).slice(0, 12)
-      .map((post) => ({ source: SOURCE.reddit, text: clip(post.title), url: `https://www.reddit.com${post.permalink}`, kind: looksLikeQuestion(post.title) ? 'question' : 'discussion', meta: { community: post.subreddit_name_prefixed, comments: post.num_comments || 0 } }));
-  }
-};
-
-// YouTube Data API: popular video titles, plus questions left in the comments of the top videos.
 const youtube = {
   configured: () => !config.isPlaceholder(config.youtubeApiKey),
   async search(phrase, fetchImpl) {
@@ -112,14 +96,16 @@ function decodeEntities(text) {
 
 const keepUrl = (value) => (/^https?:\/\//i.test(String(value || '')) ? String(value).slice(0, 500) : '');
 
-// Forums, Quora and public social pages have no open API, so Claude's web search finds public pages and reports what
-// people there are asking. Only findings with a page address are kept.
+// Forums, Quora, Facebook groups and public social pages have no open API, so Claude's web search finds public discussion
+// pages and reports what people there are asking. Reddit blocks Anthropic's crawler, so Reddit comes from SerpApi instead.
+// Only findings with a page address are kept.
 const web = {
   configured: () => !config.isPlaceholder(config.anthropicApiKey),
   async search({ phrases, business }, search = searchJson) {
-    const result = await search(`Search the web for public forum threads, Quora questions, Facebook group posts, and public TikTok, Instagram or YouTube pages where this audience talks about this topic.
+    const result = await search(`Search the web for places where members of this audience talk to each other about this topic: forum threads, Quora questions, Facebook group posts, and comments on public TikTok, Instagram or LinkedIn pages. Adding words such as "forum" or "quora" to your searches helps. Reddit cannot be searched this way, so leave it out.
 Audience: ${clip(business.audience, 400)}. Niche: ${clip(business.niche, 200)}. Topic phrases: ${JSON.stringify(phrases)}.
-Report up to 12 real questions or struggles people posted, in their own words, each with the exact address of the page you found it on. Do not invent anything: leave out a finding if you did not see it on a page.
+Report up to 12 real questions or struggles that people posted, in their own words, each with the exact address of the page you found it on. Use posts by ordinary people, not articles, blog posts or FAQ pages written by businesses, and take findings from several different sites where you can. Do not invent anything: leave out a finding if you did not see it on a page.
+If you find no such posts, return {"findings":[]}. Always end with the JSON.
 Return valid JSON only, with no commentary: {"findings":[{"text":"<the question or struggle>","url":"<page address>","site":"<site name>"}]}`, { maxTokens: 3000, maxUses: 4 });
     return (Array.isArray(result?.findings) ? result.findings : []).map((item) => ({ source: SOURCE.web, text: clip(item.text), url: keepUrl(item.url), kind: looksLikeQuestion(item.text) ? 'question' : 'discussion', meta: { site: clip(item.site, 60) } }))
       .filter((item) => item.text && item.url).slice(0, 12);
@@ -140,4 +126,4 @@ Return valid JSON only, with no commentary: {"leadMagnets":[{"title":"...","form
   }
 };
 
-module.exports = { SOURCE, serpApi, reddit, youtube, web, market, trendDirection, looksLikeQuestion, resetRedditToken: () => { redditToken = null; } };
+module.exports = { SOURCE, serpApi, youtube, web, market, trendDirection, looksLikeQuestion };
