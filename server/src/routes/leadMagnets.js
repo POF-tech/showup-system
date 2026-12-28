@@ -14,8 +14,8 @@ const MAX_SAVED_GRADES = 500;
 const RESEARCH_UNAVAILABLE_CODE = 'RESEARCH_UNAVAILABLE';
 // Business details come prefilled from the saved profile, so they share the profile's 2000-character limit.
 const BUSINESS_FIELDS = { niche: 2000, audience: 2000, product: 2000, offer: 2000, pains: 2000 };
-const LEAD_MAGNET_FIELDS = { title: 200, format: 60, problem: 1000, promise: 1000, leadsTo: 1000 };
-const FIELD_LABELS = { niche: 'Your niche', audience: 'Your ideal client', product: 'What you offer', offer: 'What you help them with', pains: 'Their biggest pain points', title: 'The title', format: 'The format', problem: 'The problem it solves', promise: 'The result it promises', leadsTo: 'The product or service it leads to' };
+const LEAD_MAGNET_FIELDS = { title: 200, format: 60, problem: 1000, promise: 1000, contents: 2000, leadsTo: 1000 };
+const FIELD_LABELS = { niche: 'Your niche', audience: 'Your ideal client', product: 'What you offer', offer: 'What you help them with', pains: 'Their biggest pain points', title: 'The title', format: 'The format', problem: 'The problem it solves', promise: 'The result it promises', contents: 'What it will include', leadsTo: 'The product or service it leads to' };
 const REQUIRED = { 'business.niche': 'your niche', 'business.audience': 'your ideal client', 'business.product': 'what you offer', 'leadMagnet.title': 'the lead magnet title', 'leadMagnet.problem': 'the problem it solves', 'leadMagnet.promise': 'the result it promises' };
 
 function readFields(input, limits) {
@@ -45,7 +45,7 @@ function sanitizeGradeRequest(body) {
 
 // A summary row for the dashboard list.
 const summarize = (doc) => ({ id: doc._id.toString(), seriesId: doc.seriesId?.toString(), title: doc.leadMagnet?.title, format: doc.leadMagnet?.format, score: doc.grade?.score, previousScore: doc.previousScore ?? null, confidence: doc.grade?.confidence, created_at: doc.createdAt });
-const full = (doc) => ({ ...summarize(doc), leadMagnet: doc.leadMagnet, business: doc.business, grade: doc.grade, research: doc.research, previousId: doc.previousId?.toString() || null });
+const full = (doc) => ({ ...summarize(doc), leadMagnet: doc.leadMagnet, business: doc.business, grade: doc.grade, research: doc.research, previousId: doc.previousId?.toString() || null, previous: doc.previous || null });
 
 const router = express.Router();
 router.use(requireAuth);
@@ -101,7 +101,7 @@ async function gradeLeadMagnet({ business, leadMagnet }, deps = {}) {
     throw error;
   }
   const aiResult = await generate(buildScoringPrompt({ business, leadMagnet, audience, market: competitors }), 6000);
-  const grade = buildGrade(aiResult, { audience, market: competitors });
+  const grade = buildGrade(aiResult, { audience, market: competitors, leadMagnet });
   return { grade, audience, competitors };
 }
 
@@ -119,7 +119,7 @@ router.post('/grade', async (req, res, next) => {
     if (!user) return undefined;
     let previous = null;
     if (input.previousId) {
-      previous = await db.collection('lead_magnets').findOne({ _id: new ObjectId(input.previousId), userId: user._id }, { projection: { seriesId: 1, 'grade.score': 1 } });
+      previous = await db.collection('lead_magnets').findOne({ _id: new ObjectId(input.previousId), userId: user._id }, { projection: { seriesId: 1, 'grade.score': 1, 'grade.criteria': 1, 'leadMagnet.title': 1, 'leadMagnet.format': 1 } });
       if (!previous) return res.status(404).json({ success: false, error: 'The earlier grade could not be found.', requestId: req.requestId });
     }
     const allowance = await getGradeAllowance(user);
@@ -150,6 +150,8 @@ router.post('/grade', async (req, res, next) => {
     const id = new ObjectId();
     const doc = {
       _id: id, userId: user._id, seriesId: previous?.seriesId || id, previousId: previous?._id || null, previousScore: previous?.grade?.score ?? null,
+      // Enough of the earlier grade to show, criterion by criterion, what changed.
+      previous: previous ? { title: previous.leadMagnet?.title || '', format: previous.leadMagnet?.format || '', score: previous.grade?.score ?? null, criteria: (previous.grade?.criteria || []).map(({ key, name, weight, level, points }) => ({ key, name, weight, level, points })) } : null,
       business: input.business, leadMagnet: input.leadMagnet, grade,
       // The research is saved with the grade, so a score can always be explained and a re-grade compared fairly.
       research: { phrases: audience.phrases, trend: audience.trend, sources: [...audience.sources, competitors.source], findings: audience.findings, competitors: competitors.leadMagnets },

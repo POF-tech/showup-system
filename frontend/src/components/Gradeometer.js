@@ -6,7 +6,7 @@ import { Link, navigate, queryParam } from '../navigation';
 const FALLBACK_FORMATS = ['Checklist', 'Guide or ebook', 'Cheat sheet', 'Template', 'Workbook', 'Swipe file', 'Quiz or assessment', 'Calculator or tool', 'Mini course', 'Email course', 'Challenge', 'Webinar or masterclass', 'Video training', 'Other'];
 const BUSINESS_FIELDS = [['niche', 'Your niche', 'input'], ['audience', 'Your ideal client', 'input'], ['product', 'What you offer - your product or service', 'input'], ['offer', 'What you help them with', 'textarea'], ['pains', 'Their biggest pain points', 'textarea']];
 const emptyBusiness = () => ({ niche: '', audience: '', product: '', offer: '', pains: '' });
-const emptyLeadMagnet = () => ({ title: '', format: '', problem: '', promise: '', leadsTo: '' });
+const emptyLeadMagnet = () => ({ title: '', format: '', problem: '', promise: '', contents: '', leadsTo: '' });
 const CONFIDENCE = {
   high: 'High confidence: plenty of research behind this score.',
   medium: 'Medium confidence: a fair amount of research behind this score.',
@@ -45,77 +45,168 @@ function ResearchSources({ sources }) {
   </>;
 }
 
-function Results({ saved, framework, onRegrade, onNew }) {
+const points = (value) => Number(Number(value || 0).toFixed(2));
+const signed = (value) => (value > 0 ? `+${points(value)}` : `${points(value)}`);
+
+// One recommended lead magnet. Older grades have no concept, so one is put together from their alternatives.
+export function conceptFor(grade, leadMagnet) {
+  if (grade.concept?.title) return grade.concept;
+  if (!grade.alternativeTitles?.length) return null;
+  return { title: grade.alternativeTitles[0], format: grade.alternativeFormats?.[0]?.format || leadMagnet.format, benefit: leadMagnet.promise, contents: grade.recommendedContents || [], why: '' };
+}
+
+function Box({ id, title, intro, className = '', children }) {
+  return <section id={id} className={`result-box ${className}`}>
+    {title && <h3 className="box-title">{title}</h3>}
+    {intro && <p className="muted small box-intro">{intro}</p>}
+    {children}
+  </section>;
+}
+
+function Evidence({ ids, findings, competitors }) {
+  const items = ids.map((id) => {
+    const finding = findings.get(id); const offer = competitors.get(id);
+    if (finding) return <li key={id}><SourceLink url={finding.url}>{finding.text}</SourceLink><small>{finding.source}</small></li>;
+    if (offer) return <li key={id}><SourceLink url={offer.url}>{offer.title}</SourceLink><small>Existing lead magnet{offer.offeredBy ? ` by ${offer.offeredBy}` : ''}</small></li>;
+    return null;
+  }).filter(Boolean);
+  return items.length ? <><h4>Research behind this level</h4><ul className="evidence">{items}</ul></> : <p className="muted small">No specific research was cited for this criterion.</p>;
+}
+
+// Criterion by criterion: what the earlier version scored and what this one scores.
+function Comparison({ previous, grade }) {
+  const before = new Map((previous.criteria || []).map((item) => [item.key, item]));
+  const rows = grade.criteria.map((item) => ({ ...item, before: before.get(item.key) })).filter((item) => item.before);
+  const improved = rows.filter((item) => item.points > item.before.points);
+  const change = grade.score - previous.score;
+  return <Box id="comparison" title="What changed" className="comparison-box">
+    <div className="compare-scores">
+      <div><small>Before</small><strong>{previous.score}</strong><span>{previous.title}</span></div>
+      <b className={change >= 0 ? 'up' : 'down'}>{change >= 0 ? `+${change}` : change}</b>
+      <div><small>Now</small><strong>{grade.score}</strong><span>This version</span></div>
+    </div>
+    {improved.length > 0 && <p className="compare-summary">Improved: {improved.map((item) => item.name).join(', ')}.</p>}
+    {rows.length > 0 && <div className="compare-table">{rows.map((item) => { const delta = item.points - item.before.points; return <div key={item.key}><span>{item.name}</span><span>{points(item.before.points)} → {points(item.points)} / {item.weight}</span><b className={delta > 0 ? 'up' : delta < 0 ? 'down' : ''}>{delta === 0 ? 'No change' : signed(delta)}</b></div>; })}</div>}
+  </Box>;
+}
+
+// Similar lead magnets grouped by format, so a crowded format and the openings stand out.
+function Market({ competitors, gaps, format }) {
+  const byFormat = competitors.reduce((counts, item) => { const key = item.format || 'Other'; counts.set(key, (counts.get(key) || 0) + 1); return counts; }, new Map());
+  const sameFormat = byFormat.get(format) || 0;
+  return <Box id="market" title="Similar lead magnets already out there" intro={competitors.length ? `${competitors.length} similar lead magnet${competitors.length === 1 ? ' was' : 's were'} found. ${sameFormat ? `${sameFormat} ${sameFormat === 1 ? 'is a' : 'are'} ${format.toLowerCase()}${sameFormat === 1 ? '' : 's'}, like yours.` : `None is a ${format.toLowerCase()}, like yours.`}` : 'No similar lead magnets were found, which can mean an open market or a niche that is hard to search.'}>
+    {byFormat.size > 0 && <div className="format-chips">{[...byFormat].sort((a, b) => b[1] - a[1]).map(([name, count]) => <span key={name} className={name === format ? 'yours' : ''}>{name} <b>{count}</b>{name === format ? <i>Your format</i> : null}</span>)}</div>}
+    {competitors.length > 0 && <div className="competitor-grid">{competitors.map((item) => <article key={item.id} className="competitor-card">
+      <span className="format-tag">{item.format || 'Lead magnet'}</span>
+      <strong><SourceLink url={item.url}>{item.title}</SourceLink></strong>
+      {item.offeredBy && <small>by {item.offeredBy}</small>}
+      {(item.positioning || item.problem) && <p>{item.positioning || item.problem}</p>}
+    </article>)}</div>}
+    {gaps.length > 0 && <div className="opportunity"><h4>Where yours can stand out</h4><ul className="plain-list">{gaps.map((gap) => <li key={gap}>{gap}</li>)}</ul></div>}
+  </Box>;
+}
+
+function Results({ saved, framework, onRegrade, onNew, onGradeConcept, chosenId, onChoose }) {
   const { grade, research, leadMagnet } = saved;
   const findings = new Map((research?.findings || []).map((item) => [item.id, item]));
   const competitors = new Map((research?.competitors || []).map((item) => [item.id, item]));
   const levelText = (key, level) => framework?.criteria?.find((criterion) => criterion.key === key)?.levels?.[level];
   const criterionName = (key) => grade.criteria.find((item) => item.key === key)?.name || key;
-  const change = saved.previousScore !== null && saved.previousScore !== undefined ? grade.score - saved.previousScore : null;
-  return <section className="calendar-card grade-results">
-    <div className="grade-head">
-      <div>
-        <p className="eyebrow">{String(leadMagnet.format || "").toUpperCase()} · GRADED {new Date(saved.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).toUpperCase()}</p>
-        <h2>{leadMagnet.title}</h2>
-        {grade.summary && <p className="muted">{grade.summary}</p>}
-        <p className={`confidence ${grade.confidence}`}>{CONFIDENCE[grade.confidence]}</p>
+  const concept = conceptFor(grade, leadMagnet);
+  const previous = saved.previous || (saved.previousScore !== null && saved.previousScore !== undefined ? { score: saved.previousScore, title: 'Earlier version', criteria: [] } : null);
+  const weakest = [...grade.criteria].sort((a, b) => a.points / a.weight - b.points / b.weight)[0]?.key;
+  const chosen = chosenId === saved.id;
+  const jump = (id) => (event) => { event.preventDefault(); document.getElementById(id)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }); };
+  const sections = [previous?.criteria?.length > 0 && ['comparison', 'What changed'], ['criteria', 'Criteria'], concept && ['concept', 'Recommended concept'], ['audience', 'Audience'], ['market', 'Similar lead magnets'], ['ideas', 'More ideas'], ['research', 'Research']].filter(Boolean);
+  return <div className="grade-results">
+    <section className="result-box dashboard-box">
+      <div className="grade-head">
+        <div>
+          <p className="eyebrow">{String(leadMagnet.format || '').toUpperCase()} · GRADED {new Date(saved.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).toUpperCase()}</p>
+          <h2>{leadMagnet.title}</h2>
+          {grade.summary && <p className="muted">{grade.summary}</p>}
+          <p className={`confidence ${grade.confidence}`}>{CONFIDENCE[grade.confidence]}</p>
+          {chosen && <p className="chosen-badge">Saved as your lead magnet</p>}
+        </div>
+        <div className="score-ring" style={{ '--score': grade.score }} aria-label={`Score ${grade.score} out of 100`}><strong>{grade.score}</strong><span>out of 100</span></div>
       </div>
-      <div className="score-ring" style={{ '--score': grade.score }} aria-label={`Score ${grade.score} out of 100`}><strong>{grade.score}</strong><span>out of 100</span></div>
-    </div>
-    {change !== null && <p className="score-change">Previous score {saved.previousScore} · this score {grade.score} ({change > 0 ? `+${change}` : change})</p>}
-
-    <h3 className="section-title">How the score was calculated</h3>
-    <p className="muted small">Each criterion is placed on a level from 0 to 4 using the research. Its points are its weight multiplied by the level out of 4, and ShowUpp adds them up.</p>
-    <div className="criteria-list">{grade.criteria.map((item) => <article key={item.key} className="criterion">
-      <div className="criterion-head"><strong>{item.name}</strong><span>{Number(item.points.toFixed(2))} / {item.weight} points</span></div>
-      <div className="bar" aria-hidden="true"><i style={{ width: `${item.level * 25}%` }} /></div>
-      <p className="level">Level {item.level} of 4{levelText(item.key, item.level) ? `: ${levelText(item.key, item.level)}` : ''}</p>
-      <p>{item.reason}</p>
-      {item.evidence.length > 0 && <ul className="evidence">{item.evidence.map((id) => { const finding = findings.get(id); const offer = competitors.get(id); if (finding) return <li key={id}><SourceLink url={finding.url}>{finding.text}</SourceLink><small>{finding.source}</small></li>; if (offer) return <li key={id}><SourceLink url={offer.url}>{offer.title}</SourceLink><small>Existing lead magnet{offer.offeredBy ? ` by ${offer.offeredBy}` : ''}</small></li>; return null; })}</ul>}
-    </article>)}</div>
-
-    <div className="two-col">
-      <div>
-        <h3 className="section-title">Audience research</h3>
-        {research?.trend && <p className="muted small">Search interest in "{research.trend.phrase}" is <b>{research.trend.direction}</b> over the last 12 months.</p>}
-        <h4>Questions this idea answers</h4>
-        {grade.answered.length ? <ul className="finding-list">{grade.answered.map((item) => <li key={item.id}><SourceLink url={item.url}>{item.text}</SourceLink><small>{item.source}</small></li>)}</ul> : <p className="muted small">None of the questions found are clearly answered.</p>}
-        <h4>Questions it misses</h4>
-        {grade.missed.length ? <ul className="finding-list">{grade.missed.map((item) => <li key={item.id}><SourceLink url={item.url}>{item.text}</SourceLink><small>{item.source}</small></li>)}</ul> : <p className="muted small">No closely related questions are left out.</p>}
+      {previous && <p className="score-change">Previous score {previous.score} · this score {grade.score} ({grade.score - previous.score > 0 ? `+${grade.score - previous.score}` : grade.score - previous.score}). <a href="#comparison" onClick={jump('comparison')}>See what changed</a></p>}
+      <div className="dash-grid">
+        <div>
+          <h4>Score breakdown</h4>
+          <ul className="mini-bars">{grade.criteria.map((item) => <li key={item.key} className={item.key === weakest ? 'weakest' : ''}><span>{item.name}</span><i aria-hidden="true"><em style={{ width: `${(item.points / item.weight) * 100}%` }} /></i><b>{points(item.points)}/{item.weight}</b></li>)}</ul>
+        </div>
+        <div>
+          <h4>Your next steps</h4>
+          <ol className="next-steps">{grade.recommendations.map((item) => <li key={item.text}><b>{criterionName(item.criterion)}</b>{item.text}</li>)}</ol>
+          <div className="dash-actions">
+            {concept && <button className="primary" onClick={() => onGradeConcept(concept)}>Grade the recommended concept</button>}
+            <button className="outline" onClick={onRegrade}>Edit and re-grade</button>
+          </div>
+        </div>
       </div>
-      <div>
-        <h3 className="section-title">Market research</h3>
-        {research?.competitors?.length ? <ul className="finding-list">{research.competitors.map((item) => <li key={item.id}><SourceLink url={item.url}>{item.title}</SourceLink><small>{[item.format, item.offeredBy].filter(Boolean).join(' · ')}</small></li>)}</ul> : <p className="muted small">No similar lead magnets were found.</p>}
-        {grade.gaps.length > 0 && <><h4>Gaps none of them fill</h4><ul className="plain-list">{grade.gaps.map((gap) => <li key={gap}>{gap}</li>)}</ul></>}
-      </div>
-    </div>
+    </section>
 
-    <h3 className="section-title">Recommendations</h3>
-    <ol className="recommendations">{grade.recommendations.map((item) => <li key={item.text}><b>{criterionName(item.criterion)}</b>{item.text}</li>)}</ol>
+    <nav className="result-nav" aria-label="Sections of this grade">{sections.map(([id, label]) => <a key={id} href={`#${id}`} onClick={jump(id)}>{label}</a>)}</nav>
 
-    <div className="two-col">
-      <div>
-        <h3 className="section-title">Alternative titles</h3>
-        <ul className="plain-list">{grade.alternativeTitles.map((title) => <li key={title}>{title}</li>)}</ul>
-        {grade.alternativeFormats.length > 0 && <><h3 className="section-title">Alternative formats</h3><ul className="plain-list">{grade.alternativeFormats.map((item) => <li key={item.format}><b>{item.format}</b>: {item.why}</li>)}</ul></>}
-      </div>
-      <div>
-        <h3 className="section-title">Recommended contents</h3>
-        <ol className="plain-list">{grade.recommendedContents.map((item) => <li key={item}>{item}</li>)}</ol>
-      </div>
-    </div>
+    {previous && previous.criteria?.length > 0 && <Comparison previous={previous} grade={grade} />}
 
-    <h3 className="section-title">Research behind this grade</h3>
-    <ResearchSources sources={research?.sources || []} />
-    {research?.phrases?.length > 0 && <p className="muted small">Searched for: {research.phrases.map((phrase) => `"${phrase}"`).join(', ')}.</p>}
-    <p className="profile-note">The score measures demand, fit and positioning before the lead magnet is made. It does not predict exact sign-up numbers, which also depend on your landing page, traffic and promotion.</p>
+    <Box id="criteria" title="How each criterion scored" intro="Each criterion is placed on a level from 0 to 4 using the research. Its points are its weight multiplied by the level out of 4, and ShowUpp adds them up. Open a criterion to see the research behind it.">
+      <div className="criteria-list">{grade.criteria.map((item) => <details key={item.key} className="criterion">
+        <summary>
+          <span className="criterion-name">{item.name}</span>
+          <span className="bar" aria-hidden="true"><i style={{ width: `${item.level * 25}%` }} /></span>
+          <span className="criterion-points">{points(item.points)} / {item.weight} points</span>
+        </summary>
+        <div className="criterion-body">
+          <p className="level">Level {item.level} of 4{levelText(item.key, item.level) ? `: ${levelText(item.key, item.level)}` : ''}</p>
+          <p>{item.reason}</p>
+          <Evidence ids={item.evidence} findings={findings} competitors={competitors} />
+        </div>
+      </details>)}</div>
+    </Box>
+
+    {concept && <Box id="concept" title="Recommended lead magnet" className="concept-box" intro="The research pulled together into the one lead magnet we would recommend making.">
+      <span className="format-tag">{concept.format}</span>
+      <h3 className="concept-title">{concept.title}</h3>
+      {concept.benefit && <p className="concept-benefit"><b>Key benefit</b>{concept.benefit}</p>}
+      {concept.contents.length > 0 && <><h4>Recommended contents</h4><ol className="plain-list">{concept.contents.map((item) => <li key={item}>{item}</li>)}</ol></>}
+      {concept.why && <p className="muted small">Why: {concept.why}</p>}
+      <div className="dash-actions"><button className="primary" onClick={() => onGradeConcept(concept)}>Grade this concept</button><span className="muted small">Your idea scored {grade.score}. Grading the concept uses one grade and shows what improved.</span></div>
+    </Box>}
+
+    <Box id="audience" title="Audience research" intro={research?.trend ? `Search interest in "${research.trend.phrase}" is ${research.trend.direction} over the last 12 months.` : null}>
+      <div className="two-col">
+        <div><h4>Questions this idea answers</h4>{grade.answered.length ? <ul className="finding-list">{grade.answered.map((item) => <li key={item.id}><SourceLink url={item.url}>{item.text}</SourceLink><small>{item.source}</small></li>)}</ul> : <p className="muted small">None of the questions found are clearly answered.</p>}</div>
+        <div><h4>Questions it misses</h4>{grade.missed.length ? <ul className="finding-list">{grade.missed.map((item) => <li key={item.id}><SourceLink url={item.url}>{item.text}</SourceLink><small>{item.source}</small></li>)}</ul> : <p className="muted small">No closely related questions are left out.</p>}</div>
+      </div>
+    </Box>
+
+    <Market competitors={research?.competitors || []} gaps={grade.gaps} format={leadMagnet.format || ''} />
+
+    <Box id="ideas" title="More ideas">
+      <div className="two-col">
+        <div>
+          <h4>Alternative titles</h4><ul className="plain-list">{grade.alternativeTitles.map((title) => <li key={title}>{title}</li>)}</ul>
+          {grade.alternativeFormats.length > 0 && <><h4>Alternative formats</h4><ul className="plain-list">{grade.alternativeFormats.map((item) => <li key={item.format}><b>{item.format}</b>: {item.why}</li>)}</ul></>}
+        </div>
+        <div><h4>Contents for your current idea</h4><ol className="plain-list">{grade.recommendedContents.map((item) => <li key={item}>{item}</li>)}</ol></div>
+      </div>
+    </Box>
+
+    <Box id="research" title="Research behind this grade">
+      <ResearchSources sources={research?.sources || []} />
+      {research?.phrases?.length > 0 && <p className="muted small">Searched for: {research.phrases.map((phrase) => `"${phrase}"`).join(', ')}.</p>}
+      <p className="profile-note">The score measures demand, fit and positioning before the lead magnet is made. It does not predict exact sign-up numbers, which also depend on your landing page, traffic and promotion.</p>
+    </Box>
 
     <div className="actions grade-actions">
       <button className="outline" onClick={onNew}>Grade another idea</button>
+      <button className="outline" onClick={onChoose} disabled={chosen}>{chosen ? 'Saved as your lead magnet' : 'Make this my lead magnet'}</button>
       <button className="outline" onClick={() => navigate(`/calendar?promote=${encodeURIComponent(saved.id)}`)}>Create a calendar that promotes this</button>
       <button className="primary" onClick={onRegrade}>Edit and re-grade</button>
     </div>
-  </section>;
+  </div>;
 }
 
 export default function Gradeometer() {
@@ -130,12 +221,15 @@ export default function Gradeometer() {
   const [loading, setLoading] = useState(() => Boolean(queryParam(window.location.search, 'id')));
   const [error, setError] = useState('');
   const [limit, setLimit] = useState(null);
+  const [chosenId, setChosenId] = useState('');
+  const [notice, setNotice] = useState('');
   const touched = useRef(false);
 
   useEffect(() => {
     let active = true;
     api.gradeFramework(token).then((result) => active && setFramework(result)).catch(() => {});
     api.profile(token).then((result) => {
+      if (active && result.profile?.leadMagnetId) setChosenId(result.profile.leadMagnetId);
       if (!active || touched.current || !result.profile) return;
       const fromProfile = { ...emptyBusiness(), ...Object.fromEntries(Object.keys(emptyBusiness()).map((key) => [key, result.profile[key] || ''])) };
       setBusiness(fromProfile);
@@ -164,7 +258,7 @@ export default function Gradeometer() {
     setBusy(true);
     try {
       const result = await api.gradeLeadMagnet(token, { business, leadMagnet, ...(previousId ? { previousId } : {}) });
-      setSaved(result.grade);
+      setSaved(result.grade); setNotice('');
       window.history.replaceState({}, '', `/gradeometer?id=${encodeURIComponent(result.grade.id)}`);
       if (typeof window.scrollTo === 'function') window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
@@ -173,15 +267,27 @@ export default function Gradeometer() {
     } finally { setBusy(false); }
   };
 
-  const regrade = () => { setBusiness({ ...emptyBusiness(), ...saved.business }); setLeadMagnet({ ...emptyLeadMagnet(), ...saved.leadMagnet }); setPreviousId(saved.id); touched.current = true; setSaved(null); window.history.replaceState({}, '', '/gradeometer'); };
-  const startNew = () => { setLeadMagnet({ ...emptyLeadMagnet(), leadsTo: business.product || saved?.business?.product || '' }); if (saved?.business) setBusiness({ ...emptyBusiness(), ...saved.business }); setPreviousId(null); setSaved(null); window.history.replaceState({}, '', '/gradeometer'); };
+  // The recommended concept goes into the form as a re-grade of this idea, so the two scores can be compared.
+  const gradeConcept = (concept) => {
+    setBusiness({ ...emptyBusiness(), ...saved.business });
+    setLeadMagnet({ ...emptyLeadMagnet(), ...saved.leadMagnet, title: concept.title, format: formats.includes(concept.format) ? concept.format : saved.leadMagnet.format, promise: concept.benefit || saved.leadMagnet.promise, contents: concept.contents.join('\n') });
+    setPreviousId(saved.id); setNotice(`This is the recommended concept. Check it, then grade it to compare with your original score of ${saved.grade.score}.`);
+    touched.current = true; setSaved(null); window.history.replaceState({}, '', '/gradeometer');
+    if (typeof window.scrollTo === 'function') window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+  const choose = async () => {
+    setError('');
+    try { await api.saveProfile(token, { leadMagnetId: saved.id }); setChosenId(saved.id); } catch (err) { setError(err.message); }
+  };
+  const regrade = () => { setNotice(''); setBusiness({ ...emptyBusiness(), ...saved.business }); setLeadMagnet({ ...emptyLeadMagnet(), ...saved.leadMagnet }); setPreviousId(saved.id); touched.current = true; setSaved(null); window.history.replaceState({}, '', '/gradeometer'); };
+  const startNew = () => { setNotice(''); setLeadMagnet({ ...emptyLeadMagnet(), leadsTo: business.product || saved?.business?.product || '' }); if (saved?.business) setBusiness({ ...emptyBusiness(), ...saved.business }); setPreviousId(null); setSaved(null); window.history.replaceState({}, '', '/gradeometer'); };
 
   return <main className="planner gradeometer">
     <Link to="/" className="back-link">Back to dashboard</Link>
     <div className="planner-head"><div><p className="eyebrow">LEAD MAGNET GRADEOMETER</p><h1>Is this lead magnet <em>worth making?</em></h1><p className="muted">Get a research-led score out of 100 before you spend time creating it. ShowUpp researches what your audience searches for and the lead magnets already out there, then scores your idea against 8 criteria.</p></div></div>
     {error && <div className="error global-error">{error}</div>}
-    {loading ? <p className="muted">Loading your grade...</p> : saved ? <Results saved={saved} framework={framework} onRegrade={regrade} onNew={startNew} /> : <form className="form-card" onSubmit={submit}>
-      {previousId && <p className="profile-note">You're re-grading an earlier idea. Change anything below, then grade it again to compare the scores.</p>}
+    {loading ? <p className="muted">Loading your grade...</p> : saved ? <Results saved={saved} framework={framework} onRegrade={regrade} onNew={startNew} onGradeConcept={gradeConcept} chosenId={chosenId} onChoose={choose} /> : <form className="form-card" onSubmit={submit}>
+      {previousId && <p className="profile-note">{notice || "You're re-grading an earlier idea. Change anything below, then grade it again to compare the scores."}</p>}
       <h2>About your business</h2>
       {businessReady && !editingBusiness ? <div className="business-summary"><p><b>{business.niche}</b> for {business.audience}. You offer {business.product}.</p><button type="button" className="text-button" onClick={() => setEditingBusiness(true)}>Edit business details</button></div>
         : BUSINESS_FIELDS.map(([key, label, kind]) => <label key={key}>{label}{kind === 'textarea' ? <textarea value={business[key]} onChange={businessField(key)} maxLength={2000} /> : <input value={business[key]} onChange={businessField(key)} maxLength={2000} required={['niche', 'audience', 'product'].includes(key)} />}</label>)}
@@ -190,6 +296,7 @@ export default function Gradeometer() {
       <label>Format<select value={leadMagnet.format} onChange={leadField('format')} required><option value="">Choose a format</option>{formats.map((format) => <option key={format} value={format}>{format}</option>)}</select></label>
       <label>The problem it solves<textarea value={leadMagnet.problem} onChange={leadField('problem')} maxLength={1000} placeholder="What is your audience struggling with?" required /></label>
       <label>The result it promises<textarea value={leadMagnet.promise} onChange={leadField('promise')} maxLength={1000} placeholder="What will they have or be able to do after using it?" required /></label>
+      <label>What it will include (optional)<textarea value={leadMagnet.contents} onChange={leadField('contents')} maxLength={2000} placeholder="The sections, steps or tools inside it, one per line" /></label>
       <label>The product or service it leads to<input value={leadMagnet.leadsTo} onChange={leadField('leadsTo')} maxLength={1000} /></label>
       {busy && <Progress />}
       {!ready && <p className="button-note left">Fill in your business details, the title, format, problem and promised result to continue.</p>}

@@ -78,6 +78,9 @@ Reddit closed new Data API access on 31 October 2026 and blocks Anthropic's web 
 - `GET /api/lead-magnets/framework` returns the criteria, weights, level definitions and formats.
 - `GET /api/lead-magnets` (summaries, newest first) and `GET /api/lead-magnets/:id` (one grade with its research).
 - `POST /api/lead-magnets/grade` `{ business, leadMagnet: { title, format, problem, promise, leadsTo }, previousId? }` runs audience and competitor research, asks Claude to place the idea on a level from 0 to 4 for each criterion with cited research ids, then calculates the score itself (weight x level / 4, summed). Unknown citations are dropped. The grade is saved with its research in `lead_magnets`. With `previousId` it is a re-grade: it joins that grade's series and stores the previous score. Free slots are reserved before the slow work and released if it fails; `403` with `code: "GRADE_LIMIT_REACHED"` when they are used up.
+- Each grade also returns `concept`: the one recommended lead magnet (`title`, `format`, `key benefit` as `benefit`, `contents`, `why`), pulled together from the research. Older grades have none; the results page builds one from their alternatives. `leadMagnet.contents` (optional) lets a concept's contents count towards its grade.
+- A re-grade stores `previous` (`title`, `format`, `score` and each criterion's `level` and `points`), so the results page can show what changed criterion by criterion.
+- `PUT /api/profile` `{ leadMagnetId }` saves a member's chosen lead magnet (one of their own grades; `null` clears it). The calendar ticks and selects it by default, using the newest grade in its series.
 
 The framework lives in `src/services/gradeometer/framework.js`. Its weights and level wording are a **draft** to replace with the client's own definitions. Weights must add up to 100, which is checked at start-up. Raise `FRAMEWORK_VERSION` when they change, so saved grades show which version scored them.
 

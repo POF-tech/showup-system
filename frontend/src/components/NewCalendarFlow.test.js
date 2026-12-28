@@ -178,3 +178,11 @@ test('without the box ticked, no lead magnet is sent', async () => {
   const calendarCall = api.generate.mock.calls.find(([, payload]) => payload.stage === 'calendar')[1];
   expect(calendarCall.leadMagnetId).toBeUndefined();
 });
+
+test('the lead magnet saved on the profile is ticked and chosen by default', async () => {
+  api.profile.mockResolvedValue({ success: true, profile: { ...profile, leadMagnetId: 'g1' } });
+  api.grades.mockResolvedValue({ grades: [{ id: 'g3', seriesId: 'g1', title: 'Re-graded checklist', score: 78 }, { id: 'g1', seriesId: 'g1', title: 'First checklist', score: 70 }, { id: 'g5', seriesId: 'g5', title: 'Quiz', score: 60 }] });
+  await buildCalendar();
+  const calendarCall = api.generate.mock.calls.find(([, payload]) => payload.stage === 'calendar')[1];
+  expect(calendarCall.leadMagnetId).toBe('g3');
+});

@@ -120,3 +120,11 @@ test('an idea is not scored when no research came back', async () => {
   }), (error) => error.code === RESEARCH_UNAVAILABLE_CODE && error.statusCode === 503 && /did not use up a grade/.test(error.message));
   assert.equal(scored, false, 'no AI scoring call is made');
 });
+
+test('the recommended concept is kept when it has a title, with an allowed format', () => {
+  const concept = { title: 'Your First 10 Clients Onboarding Kit', format: 'Hologram', benefit: 'Onboard every new client in a week.', contents: ['Welcome email', 'Intake form'], why: 'People asked how to onboard.' };
+  const grade = buildGrade({ criteria: allLevels(3), concept }, { audience, market, leadMagnet: { format: 'Checklist' } });
+  assert.deepEqual(grade.concept, { ...concept, format: 'Checklist' }, 'an unknown format falls back to the idea\'s own format');
+  assert.equal(buildGrade({ criteria: allLevels(3), concept: { benefit: 'No title' } }, { audience, market }).concept, null);
+  assert.match(buildScoringPrompt({ business: {}, leadMagnet: {}, audience, market }), /"concept"/);
+});

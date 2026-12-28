@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { Link, navigate } from '../navigation';
+import { chosenLeadMagnet } from '../calendarUtils';
 
 const PROFILE_FIELDS = [
   ['niche', 'Your niche', true],
@@ -68,6 +69,7 @@ export default function Dashboard() {
     ...(grades || []).map((grade) => ({ key: `g-${grade.id}`, type: 'Lead magnet grade', title: grade.title, detail: `${grade.score}/100${grade.previousScore !== null && grade.previousScore !== undefined ? ` · re-grade, was ${grade.previousScore}` : ''}`, date: grade.created_at, to: `/gradeometer?id=${encodeURIComponent(grade.id)}` }))
   ].sort((a, b) => new Date(b.date) - new Date(a.date));
   const loadingList = calendars === null || grades === null;
+  const chosen = profile && profile !== 'error' ? chosenLeadMagnet(grades, profile.leadMagnetId) : null;
   const firstName = String(user?.name || '').trim().split(/\s+/)[0];
 
   return <main className="planner dashboard">
@@ -87,6 +89,7 @@ export default function Dashboard() {
         <h2>Lead Magnet Gradeometer</h2>
         <p className="muted">Score a lead magnet idea out of 100 against audience and market research, with the breakdown and how to improve it.</p>
         <p className="tool-note">{allowanceNote(gradeAllowance, 'grade')}</p>
+        {chosen && <p className="chosen-note">Your lead magnet: <Link to={`/gradeometer?id=${encodeURIComponent(chosen.id)}`}>{chosen.title}</Link> ({chosen.score}/100). Your calendars promote it by default.</p>}
         <button className="primary" onClick={() => navigate('/gradeometer')}>Grade a lead magnet</button>
       </article>
     </div>

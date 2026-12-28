@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { useAuth } from '../context/AuthContext';
-import { PLATFORM_COLOURS, SUGGESTION_SOURCE, buildSchedule, dateLabel, daysInMonth, groupQuestions, latestGrades, monthForSaved, monthLabel, normalizeCalendar, parseMonth, postToText, slug, toCsv } from '../calendarUtils';
+import { PLATFORM_COLOURS, SUGGESTION_SOURCE, buildSchedule, chosenLeadMagnet, dateLabel, daysInMonth, groupQuestions, latestGrades, monthForSaved, monthLabel, normalizeCalendar, parseMonth, postToText, slug, toCsv } from '../calendarUtils';
 import { Link, queryParam } from '../navigation';
 
 const platforms = ['Instagram', 'LinkedIn', 'TikTok', 'YouTube', 'Facebook', 'Pinterest'];
@@ -41,7 +41,11 @@ export default function Planner() {
   // A saved calendar opened from the dashboard arrives as /calendar?id=...
   useEffect(() => { loadSaved().then((calendars) => { const id = queryParam(window.location.search, 'id'); const calendar = id && !openedFromLink.current && calendars.find((item) => item.id === id); if (calendar) { openedFromLink.current = true; showSavedCalendar(calendar); } }); }, [token]); // eslint-disable-line react-hooks/exhaustive-deps
   // Saved lead magnets the calendar can promote; a failure only hides the option.
-  useEffect(() => { let active = true; api.grades(token).then((result) => { if (!active) return; const latest = latestGrades(result.grades); setGrades(latest); setPromoteId((current) => (latest.some((grade) => grade.id === current) ? current : latest[0]?.id || '')); }).catch(() => active && setGrades([])); return () => { active = false; }; }, [token]);
+  useEffect(() => { let active = true; Promise.all([api.grades(token), api.profile(token).catch(() => ({}))]).then(([result, saved]) => { if (!active) return; const latest = latestGrades(result.grades); setGrades(latest);
+    // A lead magnet saved on the profile is ticked and chosen by default, unless the page was opened to promote a specific one.
+    const chosen = !queryParam(window.location.search, 'promote') && chosenLeadMagnet(result.grades, saved?.profile?.leadMagnetId);
+    if (chosen) { setPromoteId(chosen.id); setPromote(true); return; }
+    setPromoteId((current) => (latest.some((grade) => grade.id === current) ? current : latest[0]?.id || '')); }).catch(() => active && setGrades([])); return () => { active = false; }; }, [token]);
   useEffect(() => { let active = true; setProfileStatus('loading'); api.profile(token).then((result) => { if (!active) return; profile.current = result.profile || null; if (result.profile && !touched.current) setForm((current) => ({ ...formWithProfile(result.profile), month: current.month, dates: current.dates })); setProfileStatus(result.profile ? 'loaded' : 'empty'); }).catch(() => active && setProfileStatus('error')); return () => { active = false; }; }, [token]);
   // The server stays the authority on the free-calendar limit; this lookup only lets the app explain it before the user does any work.
   const loadAllowance = async () => { try { const result = await api.calendarAllowance(token); setAllowance(result.allowance); setGrowthUrl(result.growthAcademyUrl || ''); return result.allowance; } catch { return allowance; } };

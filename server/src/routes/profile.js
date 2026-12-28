@@ -26,6 +26,11 @@ function sanitizeProfile(input) {
     if (!FREQUENCIES.includes(String(body.frequency))) return { error: 'frequency must be 3, 4 or 5' };
     profile.frequency = String(body.frequency);
   }
+  // The member's chosen lead magnet (a grade id), for the calendar and later content tools. null clears it.
+  if (body.leadMagnetId !== undefined) {
+    if (body.leadMagnetId !== null && !(typeof body.leadMagnetId === 'string' && ObjectId.isValid(body.leadMagnetId))) return { error: 'That lead magnet could not be found.' };
+    profile.leadMagnetId = body.leadMagnetId;
+  }
   if (!Object.keys(profile).length) return { error: 'No profile fields supplied' };
   return { profile };
 }
@@ -50,6 +55,10 @@ router.put('/', async (req, res, next) => {
   const { profile, error } = sanitizeProfile(body);
   if (error) return res.status(400).json({ success: false, error, requestId: req.requestId });
   try {
+    if (profile.leadMagnetId) {
+      const owned = await (await getDb()).collection('lead_magnets').findOne({ _id: new ObjectId(profile.leadMagnetId), userId: new ObjectId(req.auth.sub) }, { projection: { _id: 1 } });
+      if (!owned) return res.status(404).json({ success: false, error: 'That lead magnet could not be found.', requestId: req.requestId });
+    }
     const now = new Date();
     // Dotted paths merge into any existing profile so a partial save never wipes other saved fields.
     const updates = Object.fromEntries(Object.entries(profile).map(([key, value]) => [`profile.${key}`, value]));

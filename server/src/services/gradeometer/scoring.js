@@ -29,10 +29,11 @@ Rules:
 - "answered": ids of audience findings this idea directly helps with. "missed": ids of frequently raised findings close to this topic that it does not cover.
 - Recommendations must each name the criterion key they would improve.
 - Alternative titles must use words the audience used in the findings.
+- "concept" pulls the research together into the one lead magnet you would recommend making instead: a title in the audience's words, the best format, its key benefit in one sentence, its contents, and one sentence on why the research supports it. It may keep what already works in the idea. It must fix the weakest criteria and fill a gap no competitor fills.
 - Allowed formats: ${JSON.stringify(FORMATS)}.
 
-Format: {"criteria":[{"key":"demand","level":3,"reason":"<one or two sentences>","evidence":["a4","a9"]}],"answered":["a4"],"missed":["a12"],"gaps":["<a need none of the competitor offers meets>"],"recommendations":[{"criterion":"title","text":"<specific change to make>"}],"alternativeTitles":["..."],"alternativeFormats":[{"format":"Checklist","why":"<one sentence>"}],"recommendedContents":["<section or step the lead magnet should cover>"],"summary":"<one sentence verdict>"}
-Give 8 criteria, 3 recommendations, 5 alternative titles, up to 3 alternative formats, and 5 to 8 recommended contents.`;
+Format: {"criteria":[{"key":"demand","level":3,"reason":"<one or two sentences>","evidence":["a4","a9"]}],"answered":["a4"],"missed":["a12"],"gaps":["<a need none of the competitor offers meets>"],"recommendations":[{"criterion":"title","text":"<specific change to make>"}],"alternativeTitles":["..."],"alternativeFormats":[{"format":"Checklist","why":"<one sentence>"}],"recommendedContents":["<section or step the lead magnet should cover>"],"concept":{"title":"...","format":"Checklist","benefit":"<the key result for the reader, one sentence>","contents":["..."],"why":"<one sentence on the research behind it>"},"summary":"<one sentence verdict>"}
+Give 8 criteria, 3 recommendations, 5 alternative titles, up to 3 alternative formats, 5 to 8 recommended contents, and one concept with 5 to 8 contents.`;
 }
 
 // The points are calculated here, never taken from the AI: weight x level / 4, with the level clamped to 0-4.
@@ -55,8 +56,23 @@ function confidenceFor(audience, market) {
   return 'low';
 }
 
+// The one recommended lead magnet. Without a usable title it is left out, and the results page builds one from the
+// alternatives instead (older grades have no concept either).
+function buildConcept(value, fallbackFormat) {
+  if (!value || typeof value !== 'object') return null;
+  const title = clip(value.title, 200);
+  if (!title) return null;
+  return {
+    title,
+    format: FORMATS.includes(value.format) ? value.format : fallbackFormat,
+    benefit: clip(value.benefit, 300),
+    contents: strings(value.contents, 8, 300),
+    why: clip(value.why, 400)
+  };
+}
+
 // Turns the AI's answer into a checked result. Unknown ids are dropped, so every citation points at saved research.
-function buildGrade(aiResult, { audience, market }) {
+function buildGrade(aiResult, { audience, market, leadMagnet = {} }) {
   const result = aiResult && typeof aiResult === 'object' ? aiResult : {};
   const findingsById = new Map(audience.findings.map((item) => [item.id, item]));
   const competitorsById = new Map(market.leadMagnets.map((item) => [item.id, item]));
@@ -89,7 +105,8 @@ function buildGrade(aiResult, { audience, market }) {
     alternativeTitles: strings(result.alternativeTitles, 5, 200),
     alternativeFormats: (Array.isArray(result.alternativeFormats) ? result.alternativeFormats : []).filter((item) => item && FORMATS.includes(item.format))
       .slice(0, 3).map((item) => ({ format: item.format, why: clip(item.why, 300) })),
-    recommendedContents: strings(result.recommendedContents, 8, 300)
+    recommendedContents: strings(result.recommendedContents, 8, 300),
+    concept: buildConcept(result.concept, FORMATS.includes(leadMagnet.format) ? leadMagnet.format : 'Other')
   };
 }
 

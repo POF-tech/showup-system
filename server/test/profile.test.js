@@ -15,3 +15,9 @@ test('rejects invalid values and empty payloads', () => {
   assert.match(sanitizeProfile({ pains: 'x'.repeat(2001) }).error, /2000/);
   assert.match(sanitizeProfile({}).error, /No profile fields/);
 });
+
+test('a chosen lead magnet can be saved to the profile or cleared', () => {
+  assert.equal(sanitizeProfile({ leadMagnetId: '507f1f77bcf86cd799439011' }).profile.leadMagnetId, '507f1f77bcf86cd799439011');
+  assert.equal(sanitizeProfile({ leadMagnetId: null }).profile.leadMagnetId, null);
+  assert.match(sanitizeProfile({ leadMagnetId: 'not-an-id' }).error, /could not be found/);
+});

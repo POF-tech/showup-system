@@ -77,6 +77,14 @@ export function latestGrades(grades) {
   return (Array.isArray(grades) ? grades : []).filter((grade) => { const key = grade.seriesId || grade.id; if (seen.has(key)) return false; seen.add(key); return true; });
 }
 
+// The member's chosen lead magnet (saved on their profile), as the newest grade in its series, so a re-grade counts.
+export function chosenLeadMagnet(grades, chosenId) {
+  const list = Array.isArray(grades) ? grades : [];
+  const chosen = chosenId && list.find((grade) => grade.id === chosenId);
+  if (!chosen) return null;
+  return latestGrades(list).find((grade) => (grade.seriesId || grade.id) === (chosen.seriesId || chosen.id)) || chosen;
+}
+
 // Saved calendars created before dates were stored only carry a name such as "2026-10 content calendar".
 export function monthForSaved(calendar) {
   if (/^\d{4}-\d{2}$/.test(calendar.month || '')) return calendar.month;
