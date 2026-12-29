@@ -6,7 +6,7 @@ const strings = (value, max, length = 300) => (Array.isArray(value) ? value : []
 // What the AI sees: the framework with every level written out, the idea, and the research with ids it must cite.
 function buildScoringPrompt({ business, leadMagnet, audience, market }) {
   const framework = CRITERIA.map((criterion) => ({
-    key: criterion.key, name: criterion.name, measures: criterion.measures, mainEvidence: criterion.evidence,
+    key: criterion.key, name: criterion.name, question: criterion.question, measures: criterion.measures, mainEvidence: criterion.evidence,
     levels: Object.fromEntries(criterion.levels.map((text, level) => [level, text]))
   }));
   const findings = audience.findings.map((item) => ({ id: item.id, source: item.source, text: item.text, ...(item.meta?.comments ? { comments: item.meta.comments } : {}) }));
@@ -22,6 +22,8 @@ Competitor research (lead magnets already offered, with ids): ${JSON.stringify(c
 
 Framework: ${JSON.stringify(framework)}
 
+How to write: the member is a business owner, not a marketer, and may never have made a lead magnet. Write every reason, recommendation, gap, summary and concept like a friendly marketing coach sitting with them: simple, everyday British English and British spelling, short sentences, and no marketing jargon (for example say "who it is for" not "target persona", "stand out" not "differentiate", "what it promises" not "value proposition", "sign-ups" not "conversions", and never use "funnel", "CTA", "ICP", "positioning" or "leverage"). Say plainly why each area got its level and exactly what to do about it, and mention what the research found (for example "lots of people on Reddit ask..."), so none of the detail is lost.
+
 Rules:
 - For every criterion, choose the one level (0 to 4) whose definition best matches the evidence. Do not calculate a score.
 - Cite the ids of the findings or competitor offers that support each level. If there is little evidence for a criterion, choose a lower level and say so in the reason.
@@ -32,7 +34,7 @@ Rules:
 - "concept" pulls the research together into the one lead magnet you would recommend making instead: a title in the audience's words, the best format, its key benefit in one sentence, its contents, and one sentence on why the research supports it. It may keep what already works in the idea. It must fix the weakest criteria and fill a gap no competitor fills.
 - Allowed formats: ${JSON.stringify(FORMATS)}.
 
-Format: {"criteria":[{"key":"demand","level":3,"reason":"<one or two sentences>","evidence":["a4","a9"]}],"answered":["a4"],"missed":["a12"],"gaps":["<a need none of the competitor offers meets>"],"recommendations":[{"criterion":"title","text":"<specific change to make>"}],"alternativeTitles":["..."],"alternativeFormats":[{"format":"Checklist","why":"<one sentence>"}],"recommendedContents":["<section or step the lead magnet should cover>"],"concept":{"title":"...","format":"Checklist","benefit":"<the key result for the reader, one sentence>","contents":["..."],"why":"<one sentence on the research behind it>"},"summary":"<one sentence verdict>"}
+Format: {"criteria":[{"key":"demand","level":3,"reason":"<one or two plain sentences on why, with what the research found>","evidence":["a4","a9"]}],"answered":["a4"],"missed":["a12"],"gaps":["<something people need that none of the similar lead magnets gives them, in plain words>"],"recommendations":[{"criterion":"title","text":"<one specific thing to change and why it will help, in plain words>"}],"alternativeTitles":["..."],"alternativeFormats":[{"format":"Checklist","why":"<one sentence>"}],"recommendedContents":["<section or step the lead magnet should cover>"],"concept":{"title":"...","format":"Checklist","benefit":"<the key result for the reader, one sentence>","contents":["..."],"why":"<one sentence on the research behind it>"},"summary":"<one sentence verdict>"}
 Give 8 criteria, 3 recommendations, 5 alternative titles, up to 3 alternative formats, 5 to 8 recommended contents, and one concept with 5 to 8 contents.`;
 }
 

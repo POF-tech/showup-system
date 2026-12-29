@@ -119,7 +119,7 @@ const market = {
     const result = await search(`Search the web for free lead magnets (checklists, guides, templates, quizzes, mini courses, webinars, challenges and similar opt-in offers) that businesses already offer to this audience.
 Niche: ${clip(business.niche, 200)}. Audience: ${clip(business.audience, 400)}. The idea being researched: "${clip(leadMagnet.title, 200)}", a ${clip(leadMagnet.format, 60)} that solves: ${clip(leadMagnet.problem, 400)}.
 Find up to 10 similar offers, looking at their landing or opt-in pages. Do not invent anything: leave out an offer if you did not see its page.
-Return valid JSON only, with no commentary: {"leadMagnets":[{"title":"...","format":"...","offeredBy":"<business or person>","url":"<landing page address>","problem":"<the problem it promises to solve>","positioning":"<how it is pitched, in one sentence>"}]}`, { maxTokens: 3500, maxUses: 5 });
+Return valid JSON only, with no commentary: {"leadMagnets":[{"title":"...","format":"...","offeredBy":"<business or person>","url":"<landing page address>","problem":"<the problem it promises to solve>","positioning":"<how it is described to people, in one plain sentence of everyday British English>"}]}`, { maxTokens: 3500, maxUses: 5 });
     return (Array.isArray(result?.leadMagnets) ? result.leadMagnets : []).map((item) => ({
       title: clip(item.title, 200), format: clip(item.format, 60), offeredBy: clip(item.offeredBy, 120), url: keepUrl(item.url), problem: clip(item.problem), positioning: clip(item.positioning)
     })).filter((item) => item.title && item.url).slice(0, 10);

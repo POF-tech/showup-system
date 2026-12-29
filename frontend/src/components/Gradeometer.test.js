@@ -69,11 +69,11 @@ test('grading shows the score, breakdown, research and recommendations', async (
 
 test('edit and re-grade sends the earlier grade so the scores can be compared', async () => {
   await fillAndSubmit();
-  fireEvent.click((await screen.findAllByText('Edit and re-grade'))[0]);
-  expect(screen.getByText(/re-grading an earlier idea/i)).toBeInTheDocument();
+  fireEvent.click((await screen.findAllByText('Edit and regrade'))[0]);
+  expect(screen.getByText(/regrading an earlier idea/i)).toBeInTheDocument();
   expect(screen.getByLabelText('Title')).toHaveValue('The 7-Day Client Onboarding Checklist');
   api.gradeLeadMagnet.mockResolvedValue({ grade: savedGrade({ id: 'g3', previousScore: 70, grade: { ...savedGrade().grade, score: 78 } }) });
-  fireEvent.click(screen.getByText('Re-grade my lead magnet'));
+  fireEvent.click(screen.getByText('Regrade my lead magnet'));
   await waitFor(() => expect(api.gradeLeadMagnet).toHaveBeenCalledTimes(2));
   expect(api.gradeLeadMagnet.mock.calls[1][1].previousId).toBe('g2');
   expect(await screen.findByText(/Previous score 70 · this score 78 \(\+8\)/)).toBeInTheDocument();
@@ -159,7 +159,7 @@ test('the results open with a dashboard, each criterion expands, and the concept
   expect(screen.getByText(concept.title)).toBeInTheDocument();
   expect(screen.getByText('Where yours can stand out')).toBeInTheDocument();
 
-  fireEvent.click(screen.getByText('Grade this concept'));
+  fireEvent.click(screen.getAllByText('Grade this concept')[0]);
   expect(screen.getByText(/This is the recommended concept/)).toBeInTheDocument();
   expect(screen.getByLabelText('Title')).toHaveValue(concept.title);
   expect(screen.getByLabelText('Format')).toHaveValue('Template');
@@ -168,7 +168,7 @@ test('the results open with a dashboard, each criterion expands, and the concept
   const previous = { title: 'The 7-Day Client Onboarding Checklist', score: 70, criteria: criteria.map(({ key, name, weight, level, points }) => ({ key, name, weight, level, points })) };
   const better = criteria.map((item) => (item.key === 'title' ? { ...item, level: 4, points: 10 } : item));
   api.gradeLeadMagnet.mockResolvedValue({ grade: savedGrade({ id: 'g3', previousScore: 70, previous, leadMagnet: { ...savedGrade().leadMagnet, title: concept.title }, grade: { ...savedGrade().grade, score: 78, criteria: better } }) });
-  fireEvent.click(screen.getByText('Re-grade my lead magnet'));
+  fireEvent.click(screen.getByText('Regrade my lead magnet'));
   await waitFor(() => expect(api.gradeLeadMagnet).toHaveBeenCalledTimes(2));
   expect(api.gradeLeadMagnet.mock.calls[1][1]).toEqual(expect.objectContaining({ previousId: 'g2', leadMagnet: expect.objectContaining({ title: concept.title, contents: 'Welcome email\nIntake form' }) }));
   expect(await screen.findByRole('heading', { name: 'What changed' })).toBeInTheDocument();
@@ -189,4 +189,29 @@ test('a member can save a grade as their lead magnet', async () => {
   fireEvent.click(await screen.findByText('Make this my lead magnet'));
   await waitFor(() => expect(api.saveProfile).toHaveBeenCalledWith('test-token', { leadMagnetId: 'g2' }));
   expect((await screen.findAllByText('Saved as your lead magnet')).length).toBe(2);
+});
+
+test('the report explains itself in plain words, with a simple question for each area', async () => {
+  await fillAndSubmit();
+  expect(await screen.findByText('YOUR OVERALL SCORE')).toBeInTheDocument();
+  expect(screen.getByText('See how much potential your lead magnet has based on our research.')).toBeInTheDocument();
+  expect(screen.getByText('Here are three things you can do to improve your lead magnet.')).toBeInTheDocument();
+  expect(screen.getByText('Are people looking for this information?')).toBeInTheDocument();
+  expect(screen.getByText('Would the title make someone want to download it?')).toBeInTheDocument();
+  expect(screen.getByText(/Find out what your audience is searching for, asking about and struggling with\. .*have been going up/)).toBeInTheDocument();
+  expect(screen.getByText(/See what other businesses are offering to your audience\./)).toBeInTheDocument();
+  expect(screen.getByText('Save this idea and start promoting it through ShowUpp.')).toBeInTheDocument();
+  expect(screen.getByText('Make changes to your idea and see if your score improves.')).toBeInTheDocument();
+});
+
+test('download your report opens every section and the print dialog, then closes them again', async () => {
+  window.print = jest.fn();
+  await fillAndSubmit();
+  fireEvent.click(await screen.findByText('Download your report'));
+  expect(window.print).toHaveBeenCalledTimes(1);
+  const details = screen.getByText('Audience demand', { selector: '.criterion-name' }).closest('details');
+  expect(details).toHaveAttribute('open');
+  expect(document.title).toBe('ShowUpp report - The 7-Day Client Onboarding Checklist');
+  window.dispatchEvent(new Event('afterprint'));
+  expect(details).not.toHaveAttribute('open');
 });

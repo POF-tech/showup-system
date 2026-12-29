@@ -120,3 +120,19 @@ body { color:var(--ink); background:radial-gradient(circle at 85% 0%, #eadcf0 0,
 .grade-results .grade-actions { margin-top:4px; }.grade-results .grade-actions .primary,.grade-results .grade-actions .outline { border-radius:10px; }
 @media (max-width:760px) { .criterion summary { grid-template-columns:1fr auto 16px; }.dash-grid { grid-template-columns:1fr; }.result-box { padding:20px 18px; border-radius:14px; }.mini-bars li { grid-template-columns:120px 1fr 44px; }.criterion summary { grid-template-columns:1fr auto 16px; }.criterion summary .bar { grid-column:1 / -1; grid-row:2; }.comparison-box .compare-scores { gap:10px; }.compare-table div { grid-template-columns:1fr auto; }.compare-table div span:nth-child(2) { display:none; } }
 .chosen-note { font-size:12px; line-height:1.5; color:#085041; background:#e1f5ee; border-radius:8px; padding:8px 10px; margin:0 0 12px; }.chosen-note a { color:#085041; font-weight:600; }
+.score-block { flex:none; display:flex; flex-direction:column; align-items:center; text-align:center; width:170px; }.score-block .eyebrow { margin-bottom:8px; }.score-block p.small { margin:8px 0 0; line-height:1.45; }
+.criterion-name small { display:block; font-weight:400; font-size:12px; color:var(--muted); margin-top:3px; }
+.dash-grid h4 + .small { margin:-2px 0 10px; }
+.action-box { border-color:#d6c9e6; }.action-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:12px; margin-top:12px; }.action-cards > div { border:1px solid var(--line); border-radius:12px; padding:14px; display:flex; flex-direction:column; gap:8px; }.action-cards button { border-radius:10px; width:100%; }.action-cards p { margin:0; font-size:12px; line-height:1.5; color:var(--muted); }
+.action-box .grade-actions { justify-content:flex-start; margin-top:12px; gap:4px; }
+@media (max-width:700px) { .score-block { width:auto; } }
+/* Download your report: the browser's print dialog saves the report as a PDF. */
+@media print {
+  .top-nav,.back-link,.planner-head,.result-nav,.action-box,.dash-actions,.global-error { display:none !important; }
+  body,.gradeometer { background:#fff !important; }
+  .planner { padding:0 !important; max-width:none !important; }
+  .result-box { box-shadow:none; break-inside:avoid-page; page-break-inside:avoid; margin-top:10px; }
+  .criteria-list .criterion { break-inside:avoid; }.criterion summary::after { content:'' !important; }
+  .score-ring,.mini-bars em,.criterion .bar i,.format-chips span,.opportunity,.concept-box,.confidence { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  a { color:inherit; }
+}

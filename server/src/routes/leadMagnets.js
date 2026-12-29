@@ -66,7 +66,7 @@ router.get('/allowance', async (req, res, next) => {
 });
 
 // The framework is public to members so the results page can show what each level means.
-router.get('/framework', (req, res) => res.json({ success: true, formats: FORMATS, criteria: CRITERIA.map(({ key, name, weight, measures, levels }) => ({ key, name, weight, measures, levels })) }));
+router.get('/framework', (req, res) => res.json({ success: true, formats: FORMATS, criteria: CRITERIA.map(({ key, name, question, weight, measures, levels }) => ({ key, name, question, weight, measures, levels })) }));
 
 router.get('/', async (req, res, next) => {
   try {
